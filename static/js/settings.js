@@ -81,6 +81,7 @@ async function updateAppPreferences(patch, silent = false) {
       applyAppPreferences(res.preferences);
       renderAppPreferencesUi();
     }
+    actions.refreshLibraryRecyclerLayout?.();
     actions.renderCurrentView?.();
     if (!silent) {
       toast(merged.language === "en" ? "Preferences saved ✓" : "Ayarlar kaydedildi ✓", "success");

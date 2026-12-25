@@ -9,6 +9,14 @@ import {
   toast, api, actions,
 } from "./core.js";
 import { dramaToVirtualItem } from "./dramas.js";
+import { GridRecyclerView } from "./recycler.js";
+
+let tierPoolRecycler = null;
+let tierDelegatedBound = false;
+
+function pauseTierPoolRecycler() {
+  tierPoolRecycler?.pause();
+}
 
 function parseTierItemId(raw) {
   if (raw === null || raw === undefined || raw === "") return null;
@@ -132,16 +140,33 @@ function renderTierBoard() {
       </div>`;
   }).join("");
 
-  // Unplaced pool
+  // Unplaced pool (Virtualized via GridRecyclerView so 1,000+ unranked items open instantly)
   const unplaced = eligible.filter((e) => !placedSet.has(String(e.id)));
   $("#tierPoolCount").textContent = unplaced.length;
   const poolEl = $("#tierPool");
   if (!eligible.length) {
+    pauseTierPoolRecycler();
+    poolEl.className = "tier-pool dropzone";
     poolEl.innerHTML = `<div style="color:var(--text-muted);font-size:13px;padding:12px">Seçili yıl/kategori için uygun kayıt bulunamadı. "Dahil Et" seçeneğini değiştirebilir veya yeni kayıt ekleyebilirsin.</div>`;
   } else if (!unplaced.length) {
+    pauseTierPoolRecycler();
+    poolEl.className = "tier-pool dropzone";
     poolEl.innerHTML = `<div style="color:var(--success);font-size:13px;padding:12px">🎉 Harika! Bu listedeki tüm yapımları kademelere yerleştirdin.</div>`;
   } else {
-    poolEl.innerHTML = unplaced.map(renderTierCardHtml).join("");
+    if (!tierPoolRecycler) {
+      tierPoolRecycler = new GridRecyclerView(poolEl, {
+        hostClass: "tier-pool dropzone",
+        viewportClass: "tier-pool-viewport",
+        minCardWidth: 84,
+        gap: 10,
+        estimatedRowHeight: 106,
+        overscanRows: 3,
+        maxPoolSize: 96,
+        getKey: (e) => `${e.id}|${e.updated_at || ""}|${e.rating || 0}|${e.cover_url || ""}`,
+        renderItemHtml: (e) => renderTierCardHtml(e),
+      });
+    }
+    tierPoolRecycler.setItems(unplaced);
   }
 
   bindTierBoardEvents();
@@ -171,110 +196,113 @@ function moveEntryToTier(entryId, targetTierId, beforeEntryId = null) {
 }
 
 function bindTierBoardEvents() {
-  // Label edits
-  $$("[data-tier-label]").forEach((inp) => {
-    inp.addEventListener("input", () => {
-      const t = state.tiers.find((x) => x.id === inp.dataset.tierLabel);
+  // Single delegated handlers on #view-tierlist replace O(N) per-card listeners (5,000+ -> 1)
+  if (tierDelegatedBound) return;
+  const root = $("#view-tierlist");
+  if (!root) return;
+  tierDelegatedBound = true;
+
+  root.addEventListener("input", (ev) => {
+    const labelInp = ev.target.closest("[data-tier-label]");
+    if (labelInp) {
+      const t = state.tiers.find((x) => x.id === labelInp.dataset.tierLabel);
       if (t) {
-        t.label = inp.value || t.id;
+        t.label = labelInp.value || t.id;
         scheduleTierSave();
       }
-    });
-  });
-
-  // Color edits
-  $$("[data-tier-color]").forEach((inp) => {
-    inp.addEventListener("input", () => {
-      const t = state.tiers.find((x) => x.id === inp.dataset.tierColor);
+      return;
+    }
+    const colorInp = ev.target.closest("[data-tier-color]");
+    if (colorInp) {
+      const t = state.tiers.find((x) => x.id === colorInp.dataset.tierColor);
       if (t) {
-        t.color = inp.value;
-        inp.closest(".tier-label-col").style.setProperty("--tier-color", inp.value);
+        t.color = colorInp.value;
+        colorInp.closest(".tier-label-col")?.style.setProperty("--tier-color", colorInp.value);
         scheduleTierSave();
       }
-    });
+    }
   });
 
-  // Move tier rows up/down
-  $$("[data-tier-move]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const id = btn.dataset.tierMove;
-      const dir = Number(btn.dataset.dir);
+  root.addEventListener("click", (ev) => {
+    const moveBtn = ev.target.closest("[data-tier-move]");
+    if (moveBtn) {
+      const id = moveBtn.dataset.tierMove;
+      const dir = Number(moveBtn.dataset.dir);
       const idx = state.tiers.findIndex((t) => t.id === id);
       const nextIdx = idx + dir;
-      if (idx < 0 || nextIdx < 0 || nextIdx >= state.tiers.length) return;
-      [state.tiers[idx], state.tiers[nextIdx]] = [state.tiers[nextIdx], state.tiers[idx]];
-      renderTierBoard();
-      scheduleTierSave();
-    });
-  });
+      if (idx >= 0 && nextIdx >= 0 && nextIdx < state.tiers.length) {
+        [state.tiers[idx], state.tiers[nextIdx]] = [state.tiers[nextIdx], state.tiers[idx]];
+        renderTierBoard();
+        scheduleTierSave();
+      }
+      return;
+    }
 
-  // Delete tier row
-  $$("[data-tier-del]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const id = btn.dataset.tierDel;
+    const delBtn = ev.target.closest("[data-tier-del]");
+    if (delBtn) {
+      const id = delBtn.dataset.tierDel;
       state.tiers = state.tiers.filter((t) => t.id !== id);
       delete state.placements[id];
       renderTierBoard();
       scheduleTierSave();
-    });
-  });
+      return;
+    }
 
-  // Drag & Drop for cards
-  $$(".tier-card").forEach((card) => {
-    card.addEventListener("dragstart", (ev) => {
-      state.dragEntryId = parseTierItemId(card.dataset.entryId);
-      card.classList.add("dragging");
-      ev.dataTransfer.effectAllowed = "move";
-      ev.dataTransfer.setData("text/plain", String(state.dragEntryId));
-      hideQuickTierPopover();
-    });
-
-    card.addEventListener("dragend", () => {
-      card.classList.remove("dragging");
-      state.dragEntryId = null;
-      $$(".dropzone").forEach((z) => z.classList.remove("drag-over"));
-    });
-
-    // Allow dropping onto another card to reorder cleanly
-    card.addEventListener("dragover", (ev) => {
-      ev.preventDefault();
-      ev.dataTransfer.dropEffect = "move";
-    });
-
-    card.addEventListener("drop", (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      const dragged = parseTierItemId(ev.dataTransfer.getData("text/plain") || state.dragEntryId);
-      const targetId = parseTierItemId(card.dataset.entryId);
-      const zone = card.closest(".dropzone");
-      if (dragged === null || !zone || String(dragged) === String(targetId)) return;
-      moveEntryToTier(dragged, zone.dataset.tier, targetId);
-    });
-
-    // Click for Quick Tier Assign popover
-    card.addEventListener("click", (ev) => {
+    const card = ev.target.closest(".tier-card");
+    if (card) {
       ev.stopPropagation();
       const entryId = parseTierItemId(card.dataset.entryId);
       if (entryId !== null) showQuickTierPopover(entryId, ev.clientX, ev.clientY);
-    });
+    }
   });
 
-  // Dropzones
-  $$(".dropzone").forEach((zone) => {
-    zone.addEventListener("dragover", (ev) => {
-      ev.preventDefault();
-      zone.classList.add("drag-over");
-    });
-    zone.addEventListener("dragleave", (ev) => {
-      if (!zone.contains(ev.relatedTarget)) zone.classList.remove("drag-over");
-    });
-    zone.addEventListener("drop", (ev) => {
-      ev.preventDefault();
+  root.addEventListener("dragstart", (ev) => {
+    const card = ev.target.closest(".tier-card");
+    if (!card) return;
+    state.dragEntryId = parseTierItemId(card.dataset.entryId);
+    card.classList.add("dragging");
+    ev.dataTransfer.effectAllowed = "move";
+    ev.dataTransfer.setData("text/plain", String(state.dragEntryId));
+    hideQuickTierPopover();
+  });
+
+  root.addEventListener("dragend", (ev) => {
+    const card = ev.target.closest(".tier-card");
+    if (card) card.classList.remove("dragging");
+    state.dragEntryId = null;
+    $$(".dropzone").forEach((z) => z.classList.remove("drag-over"));
+  });
+
+  root.addEventListener("dragover", (ev) => {
+    const zone = ev.target.closest(".dropzone");
+    if (!zone) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "move";
+    zone.classList.add("drag-over");
+  });
+
+  root.addEventListener("dragleave", (ev) => {
+    const zone = ev.target.closest(".dropzone");
+    if (zone && !zone.contains(ev.relatedTarget)) {
       zone.classList.remove("drag-over");
-      const dragged = parseTierItemId(ev.dataTransfer.getData("text/plain") || state.dragEntryId);
-      if (dragged === null) return;
-      moveEntryToTier(dragged, zone.dataset.tier);
-    });
+    }
+  });
+
+  root.addEventListener("drop", (ev) => {
+    const zone = ev.target.closest(".dropzone");
+    if (!zone) return;
+    ev.preventDefault();
+    zone.classList.remove("drag-over");
+    const dragged = parseTierItemId(ev.dataTransfer.getData("text/plain") || state.dragEntryId);
+    if (dragged === null) return;
+    const targetCard = ev.target.closest(".tier-card");
+    const targetId = targetCard ? parseTierItemId(targetCard.dataset.entryId) : null;
+    const tierTarget = zone.dataset.tier || "__pool__";
+    if (targetId !== null && String(dragged) !== String(targetId)) {
+      moveEntryToTier(dragged, tierTarget, targetId);
+    } else {
+      moveEntryToTier(dragged, tierTarget);
+    }
   });
 }
 
@@ -608,4 +636,4 @@ export function bindTierListEvents() {
   // Personal Awards events
 }
 
-export { loadAndRenderTierList, hideQuickTierPopover };
+export { loadAndRenderTierList, pauseTierPoolRecycler, hideQuickTierPopover };

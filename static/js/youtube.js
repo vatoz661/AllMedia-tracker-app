@@ -7,6 +7,41 @@ import {
   posterGradient, resolveCoverSrc, toast, api,
   openExternalUrlRaw, renderTimestampNotesHtml, parseTagsList, appendQuickTag, actions,
 } from "./core.js";
+import { GridRecyclerView, debounce } from "./recycler.js";
+
+let ytRecycler = null;
+
+function pauseYoutubeRecycler() {
+  ytRecycler?.pause();
+}
+
+function renderYtCardHtml(v) {
+  const tags = parseTagsList(v.tags);
+  const refDate = v.end_date || v.start_date;
+  return `
+    <article class="yt-card" data-open-yt="${v.id}">
+      <div class="yt-thumb-wrap">
+        ${v.cover_url
+          ? `<img src="${esc(resolveCoverSrc(v.cover_url))}" alt="${esc(v.title)}" loading="lazy" decoding="async" />`
+          : `<div class="gen-poster" style="background:${posterGradient(v)}"><div class="gen-poster-top"><span>▶️</span></div><div class="gen-poster-title">${esc(v.title)}</div></div>`}
+        <div class="poster-badges-top">
+          <span class="cat-tag" style="border-color:rgba(239,68,68,0.5)">▶️ YouTube</span>
+          ${v.rating > 0 ? `<span class="rating-badge">★ ${formatNumber(v.rating)}</span>` : ""}
+        </div>
+        ${v.source_url ? `<button type="button" class="yt-play-open" data-yt-open="${esc(v.source_url)}" title="YouTube'da Aç">▶ İzle ↗</button>` : ""}
+        <button type="button" class="poster-fav-btn ${v.favorite ? "is-fav" : ""}" data-fav-id="${v.id}" title="Favori">★</button>
+      </div>
+      <div class="yt-card-body">
+        <div class="yt-card-title">${esc(v.title)}</div>
+        <div class="yt-card-meta">
+          ${v.platform_meta ? `<span>📺 ${esc(v.platform_meta)}</span>` : ""}
+          ${refDate ? `<span>📅 ${formatDateTR(refDate)}</span>` : ""}
+        </div>
+        ${tags.length ? `<div class="yt-tags-row">${tags.map((t) => `<span class="mini-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
+        ${v.notes ? `<div class="yt-notes-box">${renderTimestampNotesHtml(v.notes, v.source_url)}</div>` : ""}
+      </div>
+    </article>`;
+}
 
 function renderYoutubeView() {
   const allYt = state.entries.filter((e) => e.category === "youtube");
@@ -57,6 +92,8 @@ function renderYoutubeView() {
   $("#ytCountText").textContent = `${list.length} video gösteriliyor`;
   const grid = $("#ytGrid");
   if (!list.length) {
+    pauseYoutubeRecycler();
+    grid.className = "yt-grid";
     grid.innerHTML = `
       <div class="empty-state">
         <div class="empty-icon">▶️</div>
@@ -70,33 +107,19 @@ function renderYoutubeView() {
     return;
   }
 
-  grid.innerHTML = list.map((v) => {
-    const tags = parseTagsList(v.tags);
-    const refDate = v.end_date || v.start_date;
-    return `
-      <article class="yt-card" data-open-yt="${v.id}">
-        <div class="yt-thumb-wrap">
-          ${v.cover_url
-            ? `<img src="${esc(resolveCoverSrc(v.cover_url))}" alt="${esc(v.title)}" loading="lazy" />`
-            : `<div class="gen-poster" style="background:${posterGradient(v)}"><div class="gen-poster-top"><span>▶️</span></div><div class="gen-poster-title">${esc(v.title)}</div></div>`}
-          <div class="poster-badges-top">
-            <span class="cat-tag" style="border-color:rgba(239,68,68,0.5)">▶️ YouTube</span>
-            ${v.rating > 0 ? `<span class="rating-badge">★ ${formatNumber(v.rating)}</span>` : ""}
-          </div>
-          ${v.source_url ? `<button type="button" class="yt-play-open" data-yt-open="${esc(v.source_url)}" title="YouTube'da Aç">▶ İzle ↗</button>` : ""}
-          <button type="button" class="poster-fav-btn ${v.favorite ? "is-fav" : ""}" data-fav-id="${v.id}" title="Favori">★</button>
-        </div>
-        <div class="yt-card-body">
-          <div class="yt-card-title">${esc(v.title)}</div>
-          <div class="yt-card-meta">
-            ${v.platform_meta ? `<span>📺 ${esc(v.platform_meta)}</span>` : ""}
-            ${refDate ? `<span>📅 ${formatDateTR(refDate)}</span>` : ""}
-          </div>
-          ${tags.length ? `<div class="yt-tags-row">${tags.map((t) => `<span class="mini-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
-          ${v.notes ? `<div class="yt-notes-box">${renderTimestampNotesHtml(v.notes, v.source_url)}</div>` : ""}
-        </div>
-      </article>`;
-  }).join("");
+  if (!ytRecycler) {
+    ytRecycler = new GridRecyclerView(grid, {
+      viewportClass: "yt-grid",
+      minCardWidth: 295,
+      gap: 16,
+      estimatedRowHeight: 330,
+      overscanRows: 2,
+      maxPoolSize: 48,
+      getKey: (v) => `${v.id}|${v.updated_at || ""}|${v.favorite ? 1 : 0}|${v.rating}|${v.cover_url || ""}`,
+      renderItemHtml: renderYtCardHtml,
+    });
+  }
+  ytRecycler.setItems(list);
 }
 
 function updateYtThumbPreview(url) {
@@ -228,7 +251,8 @@ async function saveYoutubeFromModal(ev) {
 
 export function bindYoutubeEvents() {
   $("#btnNewYoutube").addEventListener("click", () => openYoutubeModal());
-  $("#ytSearchInput").addEventListener("input", (ev) => { state.ytSearch = ev.target.value; renderYoutubeView(); });
+  const debouncedYtRender = debounce(() => renderYoutubeView(), 110);
+  $("#ytSearchInput").addEventListener("input", (ev) => { state.ytSearch = ev.target.value; debouncedYtRender(); });
   $("#ytYearFilter").addEventListener("change", (ev) => { state.ytYear = ev.target.value; renderYoutubeView(); });
   $("#ytSort").addEventListener("change", (ev) => { state.ytSort = ev.target.value; renderYoutubeView(); });
   $("#ytFavOnly").addEventListener("change", (ev) => { state.ytFavOnly = ev.target.checked; renderYoutubeView(); });
@@ -285,4 +309,4 @@ export function bindYoutubeEvents() {
   // GIF Vault events
 }
 
-export { renderYoutubeView, openYoutubeModal, closeYoutubeModal };
+export { renderYoutubeView, pauseYoutubeRecycler, openYoutubeModal, closeYoutubeModal };

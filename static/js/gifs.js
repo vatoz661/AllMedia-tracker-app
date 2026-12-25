@@ -5,6 +5,13 @@
 import {
   state, $, esc, resolveCoverSrc, toast, api, parseTagsList, appendQuickTag, actions,
 } from "./core.js";
+import { GridRecyclerView, debounce } from "./recycler.js";
+
+let gifRecycler = null;
+
+function pauseGifsRecycler() {
+  gifRecycler?.pause();
+}
 
 /* -------------------- GIF Vault (Local Cache + Hover Performance Mode) -------------------- */
 
@@ -69,6 +76,8 @@ function renderGifsView() {
   const grid = $("#gifGrid");
 
   if (!list.length) {
+    pauseGifsRecycler();
+    grid.className = "gif-grid";
     grid.innerHTML = `
       <div class="empty-state">
         <div class="empty-icon">🎞️</div>
@@ -82,37 +91,49 @@ function renderGifsView() {
     return;
   }
 
-  const perfCls = state.gifPerfMode ? "perf-hover" : "";
-  grid.innerHTML = list.map((g) => {
-    const tags = parseTagsList(g.tags);
-    const src = resolveCoverSrc(g.gif_url);
-    return `
-      <article class="gif-card ${perfCls}" data-open-gif="${g.id}">
-        <div class="gif-stage">
-          <span class="gif-badge-pill">${state.gifPerfMode ? "▶ GIF" : "GIF"}</span>
-          <img src="${esc(src)}" alt="${esc(g.title)}" loading="lazy" class="gif-img" />
-          ${state.gifPerfMode ? `<canvas class="gif-freeze-canvas"></canvas>` : ""}
-          <button type="button" class="poster-fav-btn ${g.favorite ? "is-fav" : ""}" data-gif-fav="${g.id}" title="Favori">★</button>
-        </div>
-        <div class="gif-card-body">
-          <div class="gif-card-head">
-            <div class="gif-card-title" title="${esc(g.title)}">${esc(g.title)}</div>
-          </div>
-          ${tags.length ? `<div class="yt-tags-row">${tags.map((t) => `<span class="mini-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
-          <div class="gif-card-actions">
-            <button type="button" class="btn-secondary btn-xs" data-gif-copy="${g.id}" title="Linki panoya kopyala">📋 Kopyala</button>
-            <a class="btn-secondary btn-xs" href="${esc(src)}" download="${esc(g.title.replace(/[^a-z0-9çğıöşü_-]+/gi, "-") || "animasyon")}.gif" data-gif-dl="1" style="text-decoration:none" title="GIF dosyasını indir">⬇️ İndir</a>
-          </div>
-        </div>
-      </article>`;
-  }).join("");
-
-  if (state.gifPerfMode) {
-    grid.querySelectorAll(".gif-img").forEach((img) => {
-      if (img.complete && img.naturalWidth > 0) renderGifStaticFrame(img);
-      else img.addEventListener("load", () => renderGifStaticFrame(img), { once: true });
+  if (!gifRecycler) {
+    gifRecycler = new GridRecyclerView(grid, {
+      viewportClass: "gif-grid",
+      minCardWidth: 220,
+      gap: 14,
+      estimatedRowHeight: 270,
+      overscanRows: 2,
+      maxPoolSize: 40,
+      getKey: (g) => `${g.id}|${g.updated_at || ""}|${g.favorite ? 1 : 0}|${g.gif_url || ""}|${state.gifPerfMode ? 1 : 0}`,
+      renderItemHtml: (g) => {
+        const perfCls = state.gifPerfMode ? "perf-hover" : "";
+        const tags = parseTagsList(g.tags);
+        const src = resolveCoverSrc(g.gif_url);
+        return `
+          <article class="gif-card ${perfCls}" data-open-gif="${g.id}">
+            <div class="gif-stage">
+              <span class="gif-badge-pill">${state.gifPerfMode ? "▶ GIF" : "GIF"}</span>
+              <img src="${esc(src)}" alt="${esc(g.title)}" loading="lazy" decoding="async" class="gif-img" />
+              ${state.gifPerfMode ? `<canvas class="gif-freeze-canvas"></canvas>` : ""}
+              <button type="button" class="poster-fav-btn ${g.favorite ? "is-fav" : ""}" data-gif-fav="${g.id}" title="Favori">★</button>
+            </div>
+            <div class="gif-card-body">
+              <div class="gif-card-head">
+                <div class="gif-card-title" title="${esc(g.title)}">${esc(g.title)}</div>
+              </div>
+              ${tags.length ? `<div class="yt-tags-row">${tags.map((t) => `<span class="mini-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
+              <div class="gif-card-actions">
+                <button type="button" class="btn-secondary btn-xs" data-gif-copy="${g.id}" title="Linki panoya kopyala">📋 Kopyala</button>
+                <a class="btn-secondary btn-xs" href="${esc(src)}" download="${esc(g.title.replace(/[^a-z0-9çğıöşü_-]+/gi, "-") || "animasyon")}.gif" data-gif-dl="1" style="text-decoration:none" title="GIF dosyasını indir">⬇️ İndir</a>
+              </div>
+            </div>
+          </article>`;
+      },
+      onItemBound: (slot) => {
+        if (!state.gifPerfMode) return;
+        const img = slot.querySelector(".gif-img");
+        if (!img) return;
+        if (img.complete && img.naturalWidth > 0) renderGifStaticFrame(img);
+        else img.addEventListener("load", () => renderGifStaticFrame(img), { once: true });
+      },
     });
   }
+  gifRecycler.setItems(list);
 }
 
 function updateGifPreview(url) {
@@ -261,7 +282,8 @@ async function saveGifFromModal(ev) {
 
 export function bindGifEvents() {
   $("#btnNewGif").addEventListener("click", () => openGifModal());
-  $("#gifSearchInput").addEventListener("input", (ev) => { state.gifSearch = ev.target.value; renderGifsView(); });
+  const debouncedGifRender = debounce(() => renderGifsView(), 110);
+  $("#gifSearchInput").addEventListener("input", (ev) => { state.gifSearch = ev.target.value; debouncedGifRender(); });
   $("#gifFavOnly").addEventListener("change", (ev) => { state.gifFavOnly = ev.target.checked; renderGifsView(); });
   $("#gifPerfMode").addEventListener("change", (ev) => {
     state.gifPerfMode = ev.target.checked;
@@ -334,4 +356,4 @@ export function bindGifEvents() {
   // Settings — MyAnimeList Sync (Issue #1)
 }
 
-export { loadGifs, renderGifsView, openGifModal, closeGifModal, uploadGifFile };
+export { loadGifs, renderGifsView, pauseGifsRecycler, openGifModal, closeGifModal, uploadGifFile };

@@ -3649,6 +3649,88 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
             self.assertEqual(st_stop, 200)
             self.assertFalse(json.loads(raw_stop)["running"])
 
+    def test_36_recyclerview_virtualization_and_large_library_perf(self) -> None:
+        """RecyclerView sanallaştırma, DOM/medya bellek boşaltma, scoped i18n observer ve 500+ kayıt performansı."""
+        import time
+        # 1. Verify /js/recycler.js serves cleanly and exposes core virtualization primitives
+        st, ct, raw = self.req("GET", "/js/recycler.js")
+        self.assertEqual(st, 200)
+        self.assertIn("javascript", ct)
+        rv_js = raw.decode("utf-8")
+        for sym in ("export class GridRecyclerView", "export class TableRecyclerView", "export function releaseElementMedia", "export function debounce"):
+            self.assertIn(sym, rv_js)
+        self.assertIn('removeAttribute("src")', rv_js)
+
+        # 2. Verify all high-volume views wire RecyclerView + view-switch memory pause + scoped i18n observer
+        repo_root = Path(__file__).resolve().parent.parent
+        for js_rel, must_have in (
+            ("static/js/library.js", ("GridRecyclerView", "TableRecyclerView", "pauseLibraryRecycler")),
+            ("static/js/youtube.js", ("GridRecyclerView", "pauseYoutubeRecycler", "debounce")),
+            ("static/js/gifs.js", ("GridRecyclerView", "pauseGifsRecycler", "debounce")),
+            ("static/js/tierlist.js", ("GridRecyclerView", "pauseTierPoolRecycler", "tierDelegatedBound")),
+            ("static/js/awards.js", ("GridRecyclerView", "awardPickerRecycler", "debounce")),
+            ("static/js/main.js", ("pauseLibraryRecycler", "pauseYoutubeRecycler", "pauseGifsRecycler", "pauseTierPoolRecycler", "state.entryMap", "debouncedGlobalSearch")),
+            ("static/js/i18n.js", ("pendingMutationRoots", "m.addedNodes")),
+        ):
+            src = (repo_root / js_rel).read_text(encoding="utf-8")
+            for token in must_have:
+                self.assertIn(token, src, f"{js_rel} missing {token}")
+
+        # 3. Stress-test 500-entry library API latency in isolated test DB
+        ts = db.now_iso()
+        with db.DB_LOCK:
+            conn = db.get_db()
+            try:
+                rows = [
+                    (
+                        f"Bulk Perf Entry #{i}",
+                        ("game", "anime", "movie", "series", "manga", "book")[i % 6],
+                        ("completed", "in_progress", "planned")[i % 3],
+                        "2026-01-01",
+                        "2026-02-01" if i % 3 == 0 else "",
+                        10,
+                        20,
+                        "saat",
+                        round((i % 10) + 0.5, 1),
+                        "PC",
+                        "Perf test note",
+                        "",
+                        1 if i % 20 == 0 else 0,
+                        f"bulk:{i}",
+                        "",
+                        "RPG, Aksiyon",
+                        "medium",
+                        "",
+                        "2025-05-01",
+                        "{}",
+                        ts,
+                        ts,
+                    )
+                    for i in range(500)
+                ]
+                conn.executemany(
+                    """
+                    INSERT INTO entries (
+                        title, category, status, start_date, end_date,
+                        progress_current, progress_total, progress_unit,
+                        rating, platform_meta, notes, cover_url, favorite,
+                        external_id, source_url, tags, priority, synopsis, release_date, review_json, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    rows,
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+        t0 = time.monotonic()
+        st_l, _, raw_l = self.req("GET", "/api/entries")
+        elapsed = time.monotonic() - t0
+        self.assertEqual(st_l, 200)
+        entries_list = json.loads(raw_l)["entries"]
+        self.assertGreaterEqual(len(entries_list), 500)
+        self.assertLess(elapsed, 2.0, f"/api/entries took too long for 500+ items: {elapsed:.2f}s")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,6 +8,9 @@ import {
   loadImageForCanvas, drawRoundedRect, toast, api, actions,
 } from "./core.js";
 import { dramaToVirtualItem } from "./dramas.js";
+import { GridRecyclerView, debounce } from "./recycler.js";
+
+let awardPickerRecycler = null;
 
 function getAllAwardItems() {
   return [...state.entries, ...(state.dramas || []).map(dramaToVirtualItem)];
@@ -296,15 +299,15 @@ function openAwardModal(award = null) {
   $("#awardModalTitle").textContent = award ? "✏️ Ödül Başlığını Düzenle" : "🎖️ Yeni Ödül Başlığı Ekle";
   $("#btnDeleteAwardCategory").style.display = award ? "inline-flex" : "none";
 
-  updateAwardPickerTabs();
-  renderAwardEntryPicker();
-
   $("#awardModal").classList.add("open");
   $("#awardModal").setAttribute("aria-hidden", "false");
+  updateAwardPickerTabs();
+  renderAwardEntryPicker();
   setTimeout(() => $("#awTitle").focus(), 40);
 }
 
 function closeAwardModal() {
+  awardPickerRecycler?.pause();
   $("#awardModal").classList.remove("open");
   $("#awardModal").setAttribute("aria-hidden", "true");
   state.editingAwardId = null;
@@ -352,49 +355,46 @@ function renderAwardEntryPicker() {
 
   const grid = $("#awEntryPickerGrid");
   if (!filtered.length) {
+    awardPickerRecycler?.pause();
+    grid.className = "award-entry-picker-grid";
     grid.innerHTML = `<div style="grid-column:1/-1;color:var(--text-muted);font-size:12.5px;padding:10px;text-align:center">Eşleşen kayıt bulunamadı. Önce kütüphanene kayıt ekleyebilir veya filtreyi temizleyebilirsin.</div>`;
     return;
   }
 
-  grid.innerHTML = filtered.map((e) => {
-    const cat = getAwardCatMeta(e.category);
-    const isWinner = String(state.awardDraftWinnerId) === String(e.id);
-    const isNominee = state.awardDraftNomineeIds.some((nid) => String(nid) === String(e.id));
-    const subMetric = e.is_drama
-      ? ` · ${"🔥".repeat(Math.max(1, Math.min(5, e.severity || 3)))}`
-      : (e.rating > 0 ? ` · ★${formatNumber(e.rating)}` : "");
-    return `
-      <button type="button" class="aw-pick-item ${isWinner ? "is-winner" : (isNominee ? "is-nominee" : "")}" data-pick-entry="${esc(String(e.id))}">
-        <div class="aw-pick-thumb">${renderPosterHtml(e, true)}</div>
-        <div class="aw-pick-info">
-          <div class="aw-pick-title">${isWinner ? "👑 " : (isNominee ? "🎖️ " : "")}${esc(e.title)}</div>
-          <div class="aw-pick-sub">${cat.icon} ${cat.singular}${subMetric}</div>
-        </div>
-      </button>`;
-  }).join("");
-
-  grid.querySelectorAll("[data-pick-entry]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const eid = parseAwardRefId(btn.dataset.pickEntry);
-      if (eid === null) return;
-      if (state.awardModalMode === "winner") {
-        state.awardDraftWinnerId = String(state.awardDraftWinnerId) === String(eid) ? null : eid;
-        state.awardDraftNomineeIds = state.awardDraftNomineeIds.filter((id) => String(id) !== String(eid));
-      } else {
-        if (String(state.awardDraftWinnerId) === String(eid)) {
-          toast("Bu yapım zaten Kazanan olarak seçili.", "info");
-          return;
-        }
-        if (state.awardDraftNomineeIds.some((id) => String(id) === String(eid))) {
-          state.awardDraftNomineeIds = state.awardDraftNomineeIds.filter((id) => String(id) !== String(eid));
-        } else {
-          state.awardDraftNomineeIds.push(eid);
-        }
-      }
-      updateAwardPickerTabs();
-      renderAwardEntryPicker();
+  if (!awardPickerRecycler) {
+    awardPickerRecycler = new GridRecyclerView(grid, {
+      scrollTarget: grid,
+      hostClass: "award-entry-picker-grid",
+      viewportClass: "award-entry-picker-viewport",
+      minCardWidth: 175,
+      gap: 8,
+      estimatedRowHeight: 58,
+      overscanRows: 3,
+      maxPoolSize: 60,
+      getKey: (e) => {
+        const isW = String(state.awardDraftWinnerId) === String(e.id) ? "W" : "";
+        const isN = state.awardDraftNomineeIds.some((nid) => String(nid) === String(e.id)) ? "N" : "";
+        return `${e.id}|${isW}|${isN}|${e.cover_url || ""}`;
+      },
+      renderItemHtml: (e) => {
+        const cat = getAwardCatMeta(e.category);
+        const isWinner = String(state.awardDraftWinnerId) === String(e.id);
+        const isNominee = state.awardDraftNomineeIds.some((nid) => String(nid) === String(e.id));
+        const subMetric = e.is_drama
+          ? ` · ${"🔥".repeat(Math.max(1, Math.min(5, e.severity || 3)))}`
+          : (e.rating > 0 ? ` · ★${formatNumber(e.rating)}` : "");
+        return `
+          <button type="button" class="aw-pick-item ${isWinner ? "is-winner" : (isNominee ? "is-nominee" : "")}" data-pick-entry="${esc(String(e.id))}">
+            <div class="aw-pick-thumb">${renderPosterHtml(e, true)}</div>
+            <div class="aw-pick-info">
+              <div class="aw-pick-title">${isWinner ? "👑 " : (isNominee ? "🎖️ " : "")}${esc(e.title)}</div>
+              <div class="aw-pick-sub">${cat.icon} ${cat.singular}${subMetric}</div>
+            </div>
+          </button>`;
+      },
     });
-  });
+  }
+  awardPickerRecycler.setItems(filtered);
 }
 
 function saveAwardFromModal(ev) {
@@ -776,7 +776,32 @@ export function bindAwardsEvents() {
     updateAwardPickerTabs();
     renderAwardEntryPicker();
   });
-  $("#awSearchEntry").addEventListener("input", renderAwardEntryPicker);
+  // Single delegated click listener on #awEntryPickerGrid (replaces 1,000+ per-button listeners)
+  $("#awEntryPickerGrid").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-pick-entry]");
+    if (!btn) return;
+    const eid = parseAwardRefId(btn.dataset.pickEntry);
+    if (eid === null) return;
+    if (state.awardModalMode === "winner") {
+      state.awardDraftWinnerId = String(state.awardDraftWinnerId) === String(eid) ? null : eid;
+      state.awardDraftNomineeIds = state.awardDraftNomineeIds.filter((id) => String(id) !== String(eid));
+    } else {
+      if (String(state.awardDraftWinnerId) === String(eid)) {
+        toast("Bu yapım zaten Kazanan olarak seçili.", "info");
+        return;
+      }
+      if (state.awardDraftNomineeIds.some((id) => String(id) === String(eid))) {
+        state.awardDraftNomineeIds = state.awardDraftNomineeIds.filter((id) => String(id) !== String(eid));
+      } else {
+        state.awardDraftNomineeIds.push(eid);
+      }
+    }
+    updateAwardPickerTabs();
+    renderAwardEntryPicker();
+  });
+
+  const debouncedAwPicker = debounce(() => renderAwardEntryPicker(), 100);
+  $("#awSearchEntry").addEventListener("input", debouncedAwPicker);
   $("#awCatFilter").addEventListener("change", renderAwardEntryPicker);
   $("#awOnlyListYear").addEventListener("change", renderAwardEntryPicker);
   $("#awardForm").addEventListener("submit", saveAwardFromModal);

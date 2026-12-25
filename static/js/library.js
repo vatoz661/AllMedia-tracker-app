@@ -7,6 +7,7 @@ import {
   entryYear, formatNumber, formatRatingValue, confirmIfEnabled, getStatusLabel, resolveCoverSrc, renderPosterHtml, healEntryCoverInDom,
   formatReleaseBadgeHtml, appendReleaseDateNote, parseTagsList, toast, api, actions,
 } from "./core.js";
+import { GridRecyclerView, TableRecyclerView } from "./recycler.js";
 import { renderModalSearchStrip } from "./search_engines.js";
 import {
   loadAdvancedReviewForModal,
@@ -77,7 +78,7 @@ function getFilteredLibraryEntries() {
     if (state.libraryYear !== "all" && entryYear(e) !== state.libraryYear) return false;
     if (state.libraryFavOnly && !e.favorite) return false;
     if (q) {
-      const hay = `${e.title} ${e.notes} ${e.platform_meta} ${e.tags || ""}`.toLowerCase();
+      const hay = e._hay || `${e.title} ${e.notes} ${e.platform_meta} ${e.tags || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -101,6 +102,110 @@ function getFilteredLibraryEntries() {
   return list;
 }
 
+let libraryGridRecycler = null;
+let libraryTableRecycler = null;
+
+function entryCardVersionKey(e) {
+  return `${e.id}|${e.updated_at || ""}|${e.favorite ? 1 : 0}|${e.rating}|${e.status}|${e.progress_current}|${e.progress_total}|${e.cover_url || ""}|${e.episode_avg_rating || 0}|${state.prefs?.language || "tr"}|${state.prefs?.rating_scale || "ten"}|${state.prefs?.date_format || "tr_short"}`;
+}
+
+function renderLibraryCardHtml(e, idx) {
+  const cat = CATEGORIES[e.category];
+  const pct = e.progress_total > 0 ? Math.min(100, Math.round((e.progress_current / e.progress_total) * 100)) : 0;
+  const dateStr = e.start_date && e.end_date
+    ? `${formatDateTR(e.start_date)} → ${formatDateTR(e.end_date)}`
+    : e.end_date
+      ? `Bitiş: ${formatDateTR(e.end_date)}`
+      : e.start_date
+        ? `Başlangıç: ${formatDateTR(e.start_date)}`
+        : "Tarih eklenmedi";
+  const days = calcDaysBetween(e.start_date, e.end_date);
+  const progText = e.progress_total > 0
+    ? `${formatNumber(e.progress_current)} / ${formatNumber(e.progress_total)} ${esc(e.progress_unit)}`
+    : (e.progress_current > 0 ? `${formatNumber(e.progress_current)} ${esc(e.progress_unit)}` : "");
+
+  const isHighPlanned = e.status === "planned" && e.priority === "high";
+  const prioMeta = getPriorityMeta(e.priority);
+
+  return `
+    <article class="media-card ${isHighPlanned ? "is-high-hype" : ""}" style="--card-accent:${cat.color}" data-open-id="${e.id}">
+      <div class="card-poster">
+        ${renderPosterHtml(e, false, idx < 12)}
+        <div class="poster-badges-top">
+          <span class="cat-tag">${cat.icon} ${cat.singular}</span>
+          ${e.rating > 0 ? `<span class="rating-badge">★ ${formatRatingValue(e.rating)}</span>` : ""}
+        </div>
+        <span class="poster-status-bar status-${e.status}">${getStatusLabel(e.status, e.category)}</span>
+        ${["series", "anime"].includes(e.category) ? `<button class="poster-ep-btn" data-ep-id="${e.id}" title="Bölümleri Puanla (Isı Haritası)">📊${e.episode_avg_rating > 0 ? ` ${formatNumber(e.episode_avg_rating)}` : ""}</button>` : ""}
+        <button class="poster-search-btn" data-search-id="${e.id}" title="Dışarıda Ara">🔎</button>
+        <button class="poster-fav-btn ${e.favorite ? "is-fav" : ""}" data-fav-id="${e.id}" title="Favori">★</button>
+      </div>
+      <div class="card-body">
+        <div class="card-title">${esc(e.title)}</div>
+        ${renderCardMetaChipsHtml(e)}
+        ${e.status === "planned" ? `<div style="margin-bottom:2px"><span class="prio-badge prio-${e.priority || "medium"}">${prioMeta.icon} ${prioMeta.label}</span></div>` : ""}
+        <div class="card-dates">
+          <span>📅 ${dateStr}</span>
+          ${days ? `<span style="color:var(--accent)">(${days}g)</span>` : ""}
+        </div>
+        ${progText ? `
+          <div class="card-progress-row">
+            <span>⏱️ ${progText}</span>
+            ${e.progress_total > 0 ? `<span>%${pct}</span>` : ""}
+          </div>
+          ${e.progress_total > 0 ? `<div class="prog-bar-wrap" style="margin-top:2px"><div class="prog-bar-fill" style="width:${pct}%;background:${cat.color}"></div></div>` : ""}
+        ` : ""}
+        ${e.notes ? `<div class="card-note-preview">${esc(e.notes)}</div>` : ""}
+      </div>
+    </article>`;
+}
+
+function renderLibraryTableRowHtml(e, idx) {
+  const cat = CATEGORIES[e.category];
+  const prog = e.progress_total > 0
+    ? `${formatNumber(e.progress_current)} / ${formatNumber(e.progress_total)} ${esc(e.progress_unit)}`
+    : (e.progress_current > 0 ? `${formatNumber(e.progress_current)} ${esc(e.progress_unit)}` : "—");
+  const days = calcDaysBetween(e.start_date, e.end_date);
+  return `
+    <tr data-open-id="${e.id}">
+      <td>
+        <div class="tbl-title-cell">
+          <div class="tbl-thumb">${renderPosterHtml(e, true, idx < 16)}</div>
+          <div>
+            <div style="font-weight:700">${e.favorite ? "★ " : ""}${esc(e.title)}</div>
+            ${e.platform_meta ? `<div style="font-size:11.5px;color:var(--text-dim)">${esc(e.platform_meta)}</div>` : ""}
+          </div>
+        </div>
+      </td>
+      <td><span class="cat-tag" style="border-color:${cat.color}55">${cat.icon} ${cat.singular}</span></td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span class="poster-status-bar status-${e.status}" style="position:static">${getStatusLabel(e.status, e.category)}</span>
+          ${e.status === "planned" ? `<span class="prio-badge prio-${e.priority || "medium"}">${getPriorityMeta(e.priority).icon} ${getPriorityMeta(e.priority).short}</span>` : ""}
+        </div>
+      </td>
+      <td style="color:var(--text-muted)">${formatDateTR(e.start_date) || "—"}</td>
+      <td style="color:var(--text-muted)">${formatDateTR(e.end_date) || "—"}${days ? ` <small style="color:var(--text-dim)">(${days}g)</small>` : ""}</td>
+      <td>${prog}</td>
+      <td>${e.rating > 0 ? `<span class="rating-badge">★ ${formatRatingValue(e.rating)}</span>` : "—"}</td>
+      <td>
+        <div style="display:flex;gap:4px">
+          ${["series", "anime"].includes(e.category) ? `<button class="btn-secondary btn-xs" data-ep-id="${e.id}" title="Bölümleri Puanla (Isı Haritası)">📊</button>` : ""}
+          <button class="btn-secondary btn-xs" data-search-id="${e.id}" title="Özel arama motorunda ara">🔎</button>
+        </div>
+      </td>
+    </tr>`;
+}
+
+function pauseLibraryRecycler() {
+  libraryGridRecycler?.pause();
+  libraryTableRecycler?.pause();
+}
+
+function refreshLibraryRecyclerLayout() {
+  libraryGridRecycler?.invalidateMeasurement();
+}
+
 function renderLibrary() {
   // Sync filter UI
   $$("#statusPills .pill").forEach((p) => {
@@ -122,6 +227,7 @@ function renderLibrary() {
 
   const container = $("#libraryContainer");
   if (!items.length) {
+    pauseLibraryRecycler();
     container.className = "media-grid";
     container.innerHTML = `
       <div class="empty-state">
@@ -141,10 +247,10 @@ function renderLibrary() {
   }
 
   if (state.libraryMode === "table") {
-    container.className = "media-table-wrap";
-    container.innerHTML = `
-      <table class="media-table">
-        <thead>
+    libraryGridRecycler?.pause();
+    if (!libraryTableRecycler) {
+      libraryTableRecycler = new TableRecyclerView(container, {
+        headerHtml: `
           <tr>
             <th>İsim</th>
             <th>Kategori</th>
@@ -154,102 +260,42 @@ function renderLibrary() {
             <th>Süre / İlerleme</th>
             <th>Puan</th>
             <th>Ara</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${items.map((e, idx) => {
-            const cat = CATEGORIES[e.category];
-            const prog = e.progress_total > 0
-              ? `${formatNumber(e.progress_current)} / ${formatNumber(e.progress_total)} ${esc(e.progress_unit)}`
-              : (e.progress_current > 0 ? `${formatNumber(e.progress_current)} ${esc(e.progress_unit)}` : "—");
-            const days = calcDaysBetween(e.start_date, e.end_date);
-            return `
-              <tr data-open-id="${e.id}">
-                <td>
-                  <div class="tbl-title-cell">
-                    <div class="tbl-thumb">${renderPosterHtml(e, true, idx < 20)}</div>
-                    <div>
-                      <div style="font-weight:700">${e.favorite ? "★ " : ""}${esc(e.title)}</div>
-                      ${e.platform_meta ? `<div style="font-size:11.5px;color:var(--text-dim)">${esc(e.platform_meta)}</div>` : ""}
-                    </div>
-                  </div>
-                </td>
-                <td><span class="cat-tag" style="border-color:${cat.color}55">${cat.icon} ${cat.singular}</span></td>
-                <td>
-                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                    <span class="poster-status-bar status-${e.status}" style="position:static">${getStatusLabel(e.status, e.category)}</span>
-                    ${e.status === "planned" ? `<span class="prio-badge prio-${e.priority || "medium"}">${getPriorityMeta(e.priority).icon} ${getPriorityMeta(e.priority).short}</span>` : ""}
-                  </div>
-                </td>
-                <td style="color:var(--text-muted)">${formatDateTR(e.start_date) || "—"}</td>
-                <td style="color:var(--text-muted)">${formatDateTR(e.end_date) || "—"}${days ? ` <small style="color:var(--text-dim)">(${days}g)</small>` : ""}</td>
-                <td>${prog}</td>
-                <td>${e.rating > 0 ? `<span class="rating-badge">★ ${formatRatingValue(e.rating)}</span>` : "—"}</td>
-                <td>
-                  <div style="display:flex;gap:4px">
-                    ${["series", "anime"].includes(e.category) ? `<button class="btn-secondary btn-xs" data-ep-id="${e.id}" title="Bölümleri Puanla (Isı Haritası)">📊</button>` : ""}
-                    <button class="btn-secondary btn-xs" data-search-id="${e.id}" title="Özel arama motorunda ara">🔎</button>
-                  </div>
-                </td>
-              </tr>`;
-          }).join("")}
-        </tbody>
-      </table>`;
+          </tr>`,
+        colSpan: 8,
+        rowHeight: 68,
+        overscan: 10,
+        renderRowHtml: renderLibraryTableRowHtml,
+      });
+    }
+    libraryTableRecycler.setItems(items);
     return;
   }
 
-  // Poster Grid Mode
-  container.className = "media-grid";
-  container.innerHTML = items.map((e, idx) => {
-    const cat = CATEGORIES[e.category];
-    const pct = e.progress_total > 0 ? Math.min(100, Math.round((e.progress_current / e.progress_total) * 100)) : 0;
-    const dateStr = e.start_date && e.end_date
-      ? `${formatDateTR(e.start_date)} → ${formatDateTR(e.end_date)}`
-      : e.end_date
-        ? `Bitiş: ${formatDateTR(e.end_date)}`
-        : e.start_date
-          ? `Başlangıç: ${formatDateTR(e.start_date)}`
-          : "Tarih eklenmedi";
-    const days = calcDaysBetween(e.start_date, e.end_date);
-    const progText = e.progress_total > 0
-      ? `${formatNumber(e.progress_current)} / ${formatNumber(e.progress_total)} ${esc(e.progress_unit)}`
-      : (e.progress_current > 0 ? `${formatNumber(e.progress_current)} ${esc(e.progress_unit)}` : "");
-
-    const isHighPlanned = e.status === "planned" && e.priority === "high";
-    const prioMeta = getPriorityMeta(e.priority);
-
-    return `
-      <article class="media-card ${isHighPlanned ? "is-high-hype" : ""}" style="--card-accent:${cat.color}" data-open-id="${e.id}">
-        <div class="card-poster">
-          ${renderPosterHtml(e, false, idx < 16)}
-          <div class="poster-badges-top">
-            <span class="cat-tag">${cat.icon} ${cat.singular}</span>
-            ${e.rating > 0 ? `<span class="rating-badge">★ ${formatRatingValue(e.rating)}</span>` : ""}
-          </div>
-          <span class="poster-status-bar status-${e.status}">${getStatusLabel(e.status, e.category)}</span>
-          ${["series", "anime"].includes(e.category) ? `<button class="poster-ep-btn" data-ep-id="${e.id}" title="Bölümleri Puanla (Isı Haritası)">📊${e.episode_avg_rating > 0 ? ` ${formatNumber(e.episode_avg_rating)}` : ""}</button>` : ""}
-          <button class="poster-search-btn" data-search-id="${e.id}" title="Dışarıda Ara">🔎</button>
-          <button class="poster-fav-btn ${e.favorite ? "is-fav" : ""}" data-fav-id="${e.id}" title="Favori">★</button>
-        </div>
-        <div class="card-body">
-          <div class="card-title">${esc(e.title)}</div>
-          ${renderCardMetaChipsHtml(e)}
-          ${e.status === "planned" ? `<div style="margin-bottom:2px"><span class="prio-badge prio-${e.priority || "medium"}">${prioMeta.icon} ${prioMeta.label}</span></div>` : ""}
-          <div class="card-dates">
-            <span>📅 ${dateStr}</span>
-            ${days ? `<span style="color:var(--accent)">(${days}g)</span>` : ""}
-          </div>
-          ${progText ? `
-            <div class="card-progress-row">
-              <span>⏱️ ${progText}</span>
-              ${e.progress_total > 0 ? `<span>%${pct}</span>` : ""}
-            </div>
-            ${e.progress_total > 0 ? `<div class="prog-bar-wrap" style="margin-top:2px"><div class="prog-bar-fill" style="width:${pct}%;background:${cat.color}"></div></div>` : ""}
-          ` : ""}
-          ${e.notes ? `<div class="card-note-preview">${esc(e.notes)}</div>` : ""}
-        </div>
-      </article>`;
-  }).join("");
+  // Poster Grid Mode — Windowed RecyclerView (O(viewport) DOM nodes & RAM)
+  libraryTableRecycler?.pause();
+  if (!libraryGridRecycler) {
+    libraryGridRecycler = new GridRecyclerView(container, {
+      viewportClass: "media-grid",
+      getFixedColumns: (vw) => (vw <= 640 ? 2 : 0),
+      getMinCardWidth: () => {
+        const dens = document.documentElement.dataset.density || state.prefs?.card_density || "normal";
+        if (dens === "compact") return 165;
+        if (dens === "cozy") return 250;
+        return 205;
+      },
+      getGap: () => {
+        if (window.innerWidth <= 640) return 10;
+        const dens = document.documentElement.dataset.density || state.prefs?.card_density || "normal";
+        return dens === "compact" ? 12 : 16;
+      },
+      estimatedRowHeight: 410,
+      overscanRows: 2,
+      maxPoolSize: 64,
+      getKey: entryCardVersionKey,
+      renderItemHtml: renderLibraryCardHtml,
+    });
+  }
+  libraryGridRecycler.setItems(items);
 }
 
 /* -------------------- Add / Edit Entry Modal -------------------- */
@@ -1126,4 +1172,4 @@ export function bindLibraryEvents() {
   // Episodes Modal events
 }
 
-export { renderLibrary, openEntryModal, closeEntryModal, uploadCoverFile };
+export { renderLibrary, pauseLibraryRecycler, refreshLibraryRecyclerLayout, openEntryModal, closeEntryModal, uploadCoverFile };

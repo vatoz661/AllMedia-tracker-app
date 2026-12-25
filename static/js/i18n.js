@@ -1546,15 +1546,38 @@ function translateSubtree(root, lang) {
   }
 }
 
+let pendingMutationRoots = new Set();
+
 function ensureDomObserver() {
   if (domObserver) return;
-  domObserver = new MutationObserver(() => {
+  domObserver = new MutationObserver((mutations) => {
     if (isTranslating || currentLang() !== "en") return;
-    if (pendingFrame) return;
+    for (let i = 0; i < mutations.length; i++) {
+      const m = mutations[i];
+      if (m.type === "childList") {
+        for (let j = 0; j < m.addedNodes.length; j++) {
+          const n = m.addedNodes[j];
+          if (n.nodeType === 1) pendingMutationRoots.add(n);
+          else if (n.nodeType === 3 && n.parentElement) pendingMutationRoots.add(n.parentElement);
+        }
+      } else if (m.target) {
+        const el = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+        if (el) pendingMutationRoots.add(el);
+      }
+    }
+    if (pendingFrame || pendingMutationRoots.size === 0) return;
     pendingFrame = requestAnimationFrame(() => {
       pendingFrame = 0;
-      if (currentLang() === "en") {
+      const roots = Array.from(pendingMutationRoots);
+      pendingMutationRoots.clear();
+      if (currentLang() !== "en") return;
+      if (roots.length > 80) {
         translateSubtree(document.body, "en");
+        return;
+      }
+      for (let i = 0; i < roots.length; i++) {
+        const r = roots[i];
+        if (r && r.isConnected) translateSubtree(r, "en");
       }
     });
   });

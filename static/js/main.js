@@ -7,21 +7,34 @@ import {
 } from "./core.js";
 import { loadSearchEngines, showSearchPopoverForEntry, hideSearchPopover, renderSearchEnginesSettings, bindSearchEngineEvents } from "./search_engines.js";
 import { renderDashboard, renderStats, bindStatsEvents } from "./dashboard.js";
-import { renderLibrary, openEntryModal, closeEntryModal, uploadCoverFile, bindLibraryEvents } from "./library.js";
+import { renderLibrary, pauseLibraryRecycler, refreshLibraryRecyclerLayout, openEntryModal, closeEntryModal, uploadCoverFile, bindLibraryEvents } from "./library.js";
 import { openEpisodesModal, closeEpisodesModal, bindEpisodeEvents } from "./episodes.js";
-import { renderYoutubeView, openYoutubeModal, closeYoutubeModal, bindYoutubeEvents } from "./youtube.js";
-import { loadGifs, renderGifsView, openGifModal, closeGifModal, uploadGifFile, bindGifEvents } from "./gifs.js";
+import { renderYoutubeView, pauseYoutubeRecycler, openYoutubeModal, closeYoutubeModal, bindYoutubeEvents } from "./youtube.js";
+import { loadGifs, renderGifsView, pauseGifsRecycler, openGifModal, closeGifModal, uploadGifFile, bindGifEvents } from "./gifs.js";
 import { loadDramas, renderDramasView, openDramaDetail, closeDramaModal, closeDramaEventModal, closeDramaLightbox, uploadDramaCoverFile, uploadDramaEventScreenshotFile, bindDramaEvents } from "./dramas.js";
-import { loadAndRenderTierList, hideQuickTierPopover, bindTierListEvents } from "./tierlist.js";
+import { loadAndRenderTierList, pauseTierPoolRecycler, hideQuickTierPopover, bindTierListEvents } from "./tierlist.js";
 import { loadAndRenderAwards, closeAwardModal, bindAwardsEvents } from "./awards.js";
 import { loadAndRenderCalendar, closeCalendarEventModal, bindCalendarEvents } from "./calendar.js";
 import { loadAppPreferences, loadDeviceSyncStatus, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget, bindSettingsEvents } from "./settings.js";
 import { applyLanguageToDom } from "./i18n.js";
 import { initPluginsRuntime, loadPluginsManager, bindPluginEvents, closeThemeBuilderModal, closePluginConfigModal, closePluginReportModal } from "./plugins.js";
+import { debounce } from "./recycler.js";
+
+function getEntryById(id) {
+  return state.entryMap?.get(id) || state.entries.find((e) => e.id === id);
+}
 
 async function loadEntries() {
   const data = await api("/api/entries");
-  state.entries = data.entries || [];
+  const list = data.entries || [];
+  const map = new Map();
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    e._hay = `${e.title || ""} ${e.notes || ""} ${e.platform_meta || ""} ${e.tags || ""}`.toLowerCase();
+    map.set(e.id, e);
+  }
+  state.entries = list;
+  state.entryMap = map;
   updateSidebarBadges();
   populateYearSelects();
   renderCurrentView();
@@ -214,6 +227,12 @@ function switchView(view, category = null) {
     subEl.textContent = "MyAnimeList, medya & kapaklar, arama motorları, tarayıcı ve yedekleme yönetimi";
   }
 
+  // Release off-screen virtualized DOM & decoded image bitmaps from inactive views
+  if (view !== "library") pauseLibraryRecycler();
+  if (view !== "youtube") pauseYoutubeRecycler();
+  if (view !== "gifs") pauseGifsRecycler();
+  if (view !== "tierlist") pauseTierPoolRecycler();
+
   $("#sidebar").classList.remove("open");
   $$("#mobileBottomNav [data-mbn-view]").forEach((b) => {
     b.classList.toggle("active", b.dataset.mbnView === view);
@@ -259,6 +278,7 @@ Object.assign(actions, {
   loadEpisodeSettings,
   switchView,
   renderCurrentView,
+  refreshLibraryRecyclerLayout,
   updateSidebarBadges,
   getAvailableYears,
   openEntryModal,
@@ -287,14 +307,17 @@ function bindCoreEvents() {
   $("#btnQuickAwards").addEventListener("click", () => switchView("awards"));
   $("#btnQuickTierList").addEventListener("click", () => switchView("tierlist"));
 
-  // Global search
-  $("#globalSearch").addEventListener("input", (ev) => {
-    state.searchQuery = ev.target.value;
+  // Global search (debounced for 1,000+ libraries)
+  const debouncedGlobalSearch = debounce(() => {
     if (state.currentView !== "library" && state.searchQuery.trim()) {
       switchView("library", "all");
     } else if (state.currentView === "library") {
       renderLibrary();
     }
+  }, 110);
+  $("#globalSearch").addEventListener("input", (ev) => {
+    state.searchQuery = ev.target.value;
+    debouncedGlobalSearch();
   });
 
   // Keyboard shortcuts (Ctrl+K search, Esc close modal)
@@ -345,7 +368,7 @@ function bindCoreEvents() {
     if (searchBtn) {
       ev.stopPropagation();
       const id = Number(searchBtn.dataset.searchId);
-      const entry = state.entries.find((e) => e.id === id);
+      const entry = getEntryById(id);
       if (entry) showSearchPopoverForEntry(entry, ev.clientX, ev.clientY);
       return;
     }
@@ -354,7 +377,7 @@ function bindCoreEvents() {
     if (favBtn) {
       ev.stopPropagation();
       const id = Number(favBtn.dataset.favId);
-      const entry = state.entries.find((e) => e.id === id);
+      const entry = getEntryById(id);
       if (!entry) return;
       try {
         await api(`/api/entries/${id}`, {
@@ -370,7 +393,7 @@ function bindCoreEvents() {
     if (incBtn) {
       ev.stopPropagation();
       const id = Number(incBtn.dataset.incId);
-      const entry = state.entries.find((e) => e.id === id);
+      const entry = getEntryById(id);
       if (!entry) return;
       const nextVal = (Number(entry.progress_current) || 0) + 1;
       try {
@@ -388,7 +411,7 @@ function bindCoreEvents() {
     if (doneBtn) {
       ev.stopPropagation();
       const id = Number(doneBtn.dataset.doneId);
-      const entry = state.entries.find((e) => e.id === id);
+      const entry = getEntryById(id);
       if (!entry) return;
       const patch = { status: "completed", end_date: entry.end_date || todayStr() };
       if (entry.progress_total > 0 && entry.progress_current < entry.progress_total) {
@@ -414,7 +437,7 @@ function bindCoreEvents() {
     const openCard = ev.target.closest("[data-open-id]");
     if (openCard) {
       const id = Number(openCard.dataset.openId);
-      const entry = state.entries.find((e) => e.id === id);
+      const entry = getEntryById(id);
       if (entry) openEntryModal(entry);
     }
   });
@@ -459,7 +482,13 @@ function bindCoreEvents() {
 
   window.__medyaHandleBackPress = () => {
     if ($("#sidebar")?.classList.contains("open")) {
-      $("#sidebar").classList.remove("open");
+      // Release off-screen virtualized DOM & decoded image bitmaps from inactive views
+  if (view !== "library") pauseLibraryRecycler();
+  if (view !== "youtube") pauseYoutubeRecycler();
+  if (view !== "gifs") pauseGifsRecycler();
+  if (view !== "tierlist") pauseTierPoolRecycler();
+
+  $("#sidebar").classList.remove("open");
       return true;
     }
     const openModal = document.querySelector(".modal-backdrop.open");
