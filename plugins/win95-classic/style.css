@@ -166,7 +166,8 @@ body.pl-theme-win95-classic .chip,
 body.pl-theme-win95-classic .pill,
 body.pl-theme-win95-classic .pref-choice-btn,
 body.pl-theme-win95-classic .settings-nav-btn,
-body.pl-theme-win95-classic .mode-pill-btn {
+body.pl-theme-win95-classic .mode-pill-btn,
+body.pl-theme-win95-classic .rating-badge {
   background: #c0c0c0 !important;
   color: #000000 !important;
   border: none !important;
@@ -185,6 +186,10 @@ body.pl-theme-win95-classic .btn-primary {
 body.pl-theme-win95-classic .btn-danger-outline {
   color: #800000 !important;
   font-weight: 700 !important;
+}
+
+body.pl-theme-win95-classic .rating-badge {
+
 }
 
 body.pl-theme-win95-classic .btn-primary:hover,

@@ -158,11 +158,11 @@ body.pl-theme-pastel-90s-os .pill,
 body.pl-theme-pastel-90s-os .pref-choice-btn,
 body.pl-theme-pastel-90s-os .settings-nav-btn,
 body.pl-theme-pastel-90s-os .mode-pill-btn {
-  border: 2px solid #18181b !important;
+  border: 2px solid var(--border) !important;
   border-radius: 7px !important;
-  color: #18181b !important;
+  color: var(--border) !important;
   font-weight: 700 !important;
-  box-shadow: 3px 3px 0 #18181b !important;
+  box-shadow: 3px 3px 0 var(--border) !important;
   transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease !important;
 }
 
@@ -178,14 +178,14 @@ body.pl-theme-pastel-90s-os .btn-ghost,
 body.pl-theme-pastel-90s-os .chip,
 body.pl-theme-pastel-90s-os .pill,
 body.pl-theme-pastel-90s-os .pref-choice-btn {
-  background: #ffefc2 !important;
+  background: var(--bg-card-hover) !important;
 }
 body.pl-theme-pastel-90s-os .btn-secondary:hover,
 body.pl-theme-pastel-90s-os .btn-ghost:hover,
 body.pl-theme-pastel-90s-os .chip:hover,
 body.pl-theme-pastel-90s-os .pill:hover,
 body.pl-theme-pastel-90s-os .pref-choice-btn:hover {
-  background: #ffe399 !important;
+    background: #ffe399 !important;
 }
 
 body.pl-theme-pastel-90s-os .chip.active,

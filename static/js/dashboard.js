@@ -110,7 +110,7 @@ function renderDashboard() {
             </div>
           </div>
           <div class="mini-actions">
-            ${e.rating > 0 ? `<span class="rating-badge">★ ${formatNumber(e.rating)}</span>` : ""}
+            ${e.rating > 0 ? `<span class="rating-badge btn-secondary">★ ${formatNumber(e.rating)}</span>` : ""}
             <button class="btn-secondary btn-xs" data-search-id="${e.id}" title="Arama motorunda ara">🔎</button>
           </div>
         </div>`;

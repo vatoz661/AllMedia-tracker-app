@@ -1536,11 +1536,11 @@
 }
 
 /* GitHub Emerald Green Contribution Scale */
-.gh-cell.lvl-0 { background: #161e2e; }
-.gh-cell.lvl-1 { background: #0e4429; border-color: rgba(57, 211, 83, 0.2); }
-.gh-cell.lvl-2 { background: #006d32; border-color: rgba(57, 211, 83, 0.3); }
-.gh-cell.lvl-3 { background: #26a641; border-color: rgba(57, 211, 83, 0.45); }
-.gh-cell.lvl-4 { background: #39d353; border-color: rgba(187, 247, 208, 0.65); box-shadow: 0 0 6px rgba(57, 211, 83, 0.4); }
+.gh-cell.lvl-0 { background: color-mix(in oklab, var(--success) 20%, var(--bg-card) 80%); }
+.gh-cell.lvl-1 { background: color-mix(in oklab, var(--success) 40%, var(--bg-card) 60%); border-color: rgba(57, 211, 83, 0.2); }
+.gh-cell.lvl-2 { background: color-mix(in oklab, var(--success) 60%, var(--bg-card) 40%); border-color: rgba(57, 211, 83, 0.3); }
+.gh-cell.lvl-3 { background: color-mix(in oklab, var(--success) 80%, var(--bg-card) 20%); border-color: rgba(57, 211, 83, 0.45); }
+.gh-cell.lvl-4 { background: color-mix(in oklab, var(--success) 100%, var(--bg-card) 0%); border-color: rgba(187, 247, 208, 0.65); box-shadow: 0 0 6px rgba(57, 211, 83, 0.4); }
 
 .cal-heatmap-legend {
   display: flex;

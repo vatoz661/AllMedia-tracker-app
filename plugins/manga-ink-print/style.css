@@ -259,8 +259,10 @@ body.pl-theme-manga-ink-print .chip,
 body.pl-theme-manga-ink-print .pill,
 body.pl-theme-manga-ink-print .pref-choice-btn,
 body.pl-theme-manga-ink-print .settings-nav-btn {
-  border: 2px solid #111111 !important;
-  box-shadow: 3px 3px 0 #111111 !important;
+  border: 2px solid var(--border) !important;
+  /*: 2px solid #111111 !important;*/
+  box-shadow: 3px 3px 0 var(--border) !important;
+  color: var(--border) !important;
   font-weight: 800 !important;
 }
 body.pl-theme-manga-ink-print .btn-primary {
