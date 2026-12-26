@@ -2,7 +2,7 @@
    Ayarlar, MAL Senkronizasyon, TMDB, Yedekleme & Uygulama Kontrolü
    ============================================================ */
 
-import { CATEGORIES, state, $, $$, todayStr, getStatusLabel, toast, api, actions } from "./core.js";
+import { CATEGORIES, state, $, $$, esc, todayStr, getStatusLabel, openExternalUrlRaw, toast, api, actions } from "./core.js";
 import { applyAppPreferences } from "./i18n.js";
 
 let browserInfoCache = {
@@ -1687,6 +1687,24 @@ export function bindSettingsEvents() {
   $("#btnLaunchWidgetSettings").addEventListener("click", launchDesktopWidget);
   $("#btnShutdownApp").addEventListener("click", shutdownServer);
 
+  // GitHub Update Checker bindings (read-only notification)
+  $("#btnUpdateAvailable")?.addEventListener("click", openUpdateModal);
+  $("#btnCheckUpdatesNow")?.addEventListener("click", () => checkForUpdatesUi({ force: true, silent: false }));
+  $("#btnOpenUpdateNotes")?.addEventListener("click", openUpdateModal);
+  $("#btnOpenGithubReleases")?.addEventListener("click", () => {
+    openExternalUrlRaw(lastUpdateInfo?.releases_page || "https://github.com/vatoz661/AllMedia-tracker-app/releases");
+  });
+  $("#setAutoCheckUpdates")?.addEventListener("change", (ev) => handleToggleAutoCheckUpdates(ev.target.checked));
+  $("#btnCloseUpdateModal")?.addEventListener("click", closeUpdateModal);
+  $("#btnUpdCloseFooter")?.addEventListener("click", closeUpdateModal);
+  $("#updateModal")?.addEventListener("click", (ev) => {
+    if (ev.target === $("#updateModal")) closeUpdateModal();
+  });
+  $("#btnUpdOpenRelease")?.addEventListener("click", () => {
+    if (lastUpdateInfo?.release_url) openExternalUrlRaw(lastUpdateInfo.release_url);
+  });
+  $("#btnUpdIgnoreVersion")?.addEventListener("click", handleIgnoreUpdateVersion);
+
   // General & Appearance Preferences bindings
   $("#btnQuickLang")?.addEventListener("click", () => {
     const nextLang = state.prefs?.language === "en" ? "tr" : "en";
@@ -1971,4 +1989,204 @@ async function handleDsRunSync(direction) {
   }
 }
 
-export { loadAppPreferences, loadDeviceSyncStatus, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget };
+let lastUpdateInfo = null;
+
+function renderSafeReleaseNotesHtml(mdText) {
+  const raw = String(mdText || "").trim();
+  if (!raw) {
+    return `<p style="color:var(--text-muted);margin:0">Bu sürüm için açıklama notu eklenmemiş — detaylar için GitHub sayfasını açabilirsin.</p>`;
+  }
+  const lines = raw.split(/\r?\n/);
+  const out = [];
+  let inList = false;
+  const inlineFmt = (s) => esc(s)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (inList) { out.push("</ul>"); inList = false; }
+      continue;
+    }
+    const hMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (hMatch) {
+      if (inList) { out.push("</ul>"); inList = false; }
+      out.push(`<h4>${inlineFmt(hMatch[1])}</h4>`);
+      continue;
+    }
+    const liMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+    if (liMatch) {
+      if (!inList) { out.push("<ul>"); inList = true; }
+      out.push(`<li>${inlineFmt(liMatch[1])}</li>`);
+      continue;
+    }
+    if (inList) { out.push("</ul>"); inList = false; }
+    out.push(`<p>${inlineFmt(trimmed)}</p>`);
+  }
+  if (inList) out.push("</ul>");
+  return out.join("\n");
+}
+
+function renderUpdateStatusUi(info) {
+  if (!info) return;
+  lastUpdateInfo = info;
+
+  const pill = $("#btnUpdateAvailable");
+  if (pill) {
+    if (info.show_banner && info.has_update) {
+      pill.style.display = "inline-flex";
+      pill.textContent = `✨ Yeni: ${info.tag_name || `v${info.latest_version}`}`;
+      pill.title = `Yeni sürüm mevcut: ${info.release_name || info.tag_name} — Yenilikleri görmek için tıkla`;
+    } else {
+      pill.style.display = "none";
+    }
+  }
+
+  if ($("#setAutoCheckUpdates")) {
+    $("#setAutoCheckUpdates").checked = info.auto_check_on_start !== false;
+  }
+
+  const notesBtn = $("#btnOpenUpdateNotes");
+  if (notesBtn) {
+    notesBtn.style.display = (info.release_notes || info.has_update) ? "inline-flex" : "none";
+  }
+
+  const strip = $("#updateStatusStrip");
+  if (strip) {
+    const chkAt = info.checked_at ? ` · Son kontrol: ${info.checked_at}` : "";
+    if (info.has_update) {
+      const ignNote = info.ignored ? " (Hatırlatma gizlendi)" : "";
+      strip.textContent = `✨ Yeni sürüm mevcut: v${info.current_version} → ${info.tag_name || `v${info.latest_version}`}${ignNote}${chkAt}`;
+    } else if (info.offline && info.message) {
+      strip.textContent = `⚠️ v${info.current_version} — ${info.message}`;
+    } else if (info.no_releases) {
+      strip.textContent = `ℹ️ Mevcut sürüm: v${info.current_version} — ${info.message || "Henüz yayınlanmış GitHub Release yok."}${chkAt}`;
+    } else {
+      strip.textContent = `✅ En güncel sürümü kullanıyorsun (v${info.current_version})${chkAt}`;
+    }
+  }
+}
+
+async function checkForUpdatesUi({ force = false, silent = true } = {}) {
+  const btn = $("#btnCheckUpdatesNow");
+  if (!silent && btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ Kontrol ediliyor...";
+  }
+  try {
+    const info = await api(`/api/updates/check?force=${force ? "1" : "0"}`);
+    renderUpdateStatusUi(info);
+    if (!silent) {
+      if (info.has_update) {
+        toast(`✨ Yeni sürüm bulundu: ${info.tag_name || `v${info.latest_version}`}`, "success");
+        openUpdateModal();
+      } else if (info.offline || info.no_releases) {
+        toast(info.message || "Güncelleme bilgisi alınamadı.", "info");
+      } else {
+        toast(`✅ Uygulaman güncel (v${info.current_version})`, "success");
+      }
+    }
+    return info;
+  } catch (err) {
+    if (!silent) toast(err.message, "error");
+    return null;
+  } finally {
+    if (!silent && btn) {
+      btn.disabled = false;
+      btn.textContent = "🔍 Şimdi Kontrol Et";
+    }
+  }
+}
+
+function openUpdateModal() {
+  const info = lastUpdateInfo;
+  const modal = $("#updateModal");
+  if (!modal || !info) return;
+
+  if ($("#updModalTitle")) {
+    $("#updModalTitle").textContent = info.has_update
+      ? `🚀 Yeni Güncelleme: ${info.release_name || info.tag_name}`
+      : `📋 Sürüm Notları: ${info.release_name || `v${info.current_version}`}`;
+  }
+  if ($("#updVersionPill")) {
+    $("#updVersionPill").textContent = info.has_update
+      ? `v${info.current_version} → ${info.tag_name || `v${info.latest_version}`}`
+      : `v${info.current_version}`;
+  }
+  if ($("#updPublishedDate")) {
+    $("#updPublishedDate").textContent = info.published_at ? `📅 Yayın tarihi: ${info.published_at}` : "";
+  }
+  if ($("#updReleaseNotes")) {
+    $("#updReleaseNotes").innerHTML = renderSafeReleaseNotesHtml(info.release_notes);
+  }
+  if ($("#btnUpdIgnoreVersion")) {
+    $("#btnUpdIgnoreVersion").style.display = info.has_update ? "inline-flex" : "none";
+  }
+
+  const assetsSec = $("#updAssetsSection");
+  const assetsList = $("#updAssetsList");
+  const assets = Array.isArray(info.assets) ? info.assets : [];
+  if (assetsSec && assetsList) {
+    if (assets.length) {
+      assetsSec.style.display = "block";
+      const isAndroid = Boolean(info.is_android);
+      assetsList.innerHTML = assets.map((a) => {
+        const isRec = isAndroid ? a.kind === "android" : a.kind === "windows_setup";
+        const ico = a.kind === "android" ? "📱" : (a.kind === "windows_setup" ? "💿" : "📦");
+        const sizeTxt = a.size_mb > 0 ? `${a.size_mb} MB` : "";
+        return `
+          <button type="button" class="upd-asset-row ${isRec ? "is-recommended" : ""}" data-upd-dl="${esc(a.download_url)}">
+            <span>${ico} <strong>${esc(a.name)}</strong>${isRec ? ` <small class="upd-rec-tag">Bu cihaz için önerilen</small>` : ""}</span>
+            <small>${esc(sizeTxt)} ⬇️</small>
+          </button>`;
+      }).join("");
+      assetsList.querySelectorAll("[data-upd-dl]").forEach((btn) => {
+        btn.addEventListener("click", () => openExternalUrlRaw(btn.dataset.updDl));
+      });
+    } else {
+      assetsSec.style.display = "none";
+      assetsList.innerHTML = "";
+    }
+  }
+
+  modal.classList.add("open");
+  modal.setAttribute("aria-hidden", "false");
+}
+
+function closeUpdateModal() {
+  const modal = $("#updateModal");
+  if (!modal) return;
+  modal.classList.remove("open");
+  modal.setAttribute("aria-hidden", "true");
+}
+
+async function handleToggleAutoCheckUpdates(enabled) {
+  try {
+    const info = await api("/api/updates/settings", {
+      method: "PUT",
+      body: JSON.stringify({ settings: { auto_check_on_start: Boolean(enabled) } }),
+    });
+    renderUpdateStatusUi(info);
+    toast(enabled ? "Açılışta güncelleme kontrolü açıldı ✓" : "Açılışta güncelleme kontrolü kapatıldı.", "info");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function handleIgnoreUpdateVersion() {
+  if (!lastUpdateInfo?.latest_version) return;
+  try {
+    const info = await api("/api/updates/settings", {
+      method: "PUT",
+      body: JSON.stringify({ settings: { ignored_version: lastUpdateInfo.latest_version } }),
+    });
+    renderUpdateStatusUi(info);
+    closeUpdateModal();
+    toast(`${lastUpdateInfo.tag_name || `v${lastUpdateInfo.latest_version}`} hatırlatması gizlendi.`, "info");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+export { loadAppPreferences, loadDeviceSyncStatus, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget };

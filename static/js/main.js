@@ -15,9 +15,9 @@ import { loadDramas, renderDramasView, openDramaDetail, closeDramaModal, closeDr
 import { loadAndRenderTierList, pauseTierPoolRecycler, hideQuickTierPopover, bindTierListEvents } from "./tierlist.js";
 import { loadAndRenderAwards, closeAwardModal, bindAwardsEvents } from "./awards.js";
 import { loadAndRenderCalendar, closeCalendarEventModal, bindCalendarEvents } from "./calendar.js";
-import { loadAppPreferences, loadDeviceSyncStatus, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget, bindSettingsEvents } from "./settings.js";
+import { loadAppPreferences, loadDeviceSyncStatus, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget, bindSettingsEvents } from "./settings.js";
 import { applyLanguageToDom } from "./i18n.js";
-import { initPluginsRuntime, loadPluginsManager, bindPluginEvents, closeThemeBuilderModal, closePluginConfigModal, closePluginReportModal } from "./plugins.js";
+import { initPluginsRuntime, loadPluginsManager, bindPluginEvents, closeThemeBuilderModal, closePluginConfigModal, closePluginReportModal, closePluginTrustModal } from "./plugins.js";
 import { debounce } from "./recycler.js";
 
 function getEntryById(id) {
@@ -259,6 +259,7 @@ function renderCurrentView() {
     loadCoverSettingsAndAudit();
     loadBrowserSettings();
     loadDeviceSyncStatus();
+    checkForUpdatesUi({ force: false, silent: true });
     loadCloudBackupSettings();
     loadSystemLogs();
     updateMissingReleaseDatesUi();
@@ -339,6 +340,8 @@ function bindCoreEvents() {
       closeThemeBuilderModal();
       closePluginConfigModal();
       closePluginReportModal();
+      closePluginTrustModal();
+      closeUpdateModal();
       hideQuickTierPopover();
       hideSearchPopover();
     }
@@ -482,13 +485,7 @@ function bindCoreEvents() {
 
   window.__medyaHandleBackPress = () => {
     if ($("#sidebar")?.classList.contains("open")) {
-      // Release off-screen virtualized DOM & decoded image bitmaps from inactive views
-  if (view !== "library") pauseLibraryRecycler();
-  if (view !== "youtube") pauseYoutubeRecycler();
-  if (view !== "gifs") pauseGifsRecycler();
-  if (view !== "tierlist") pauseTierPoolRecycler();
-
-  $("#sidebar").classList.remove("open");
+      $("#sidebar").classList.remove("open");
       return true;
     }
     const openModal = document.querySelector(".modal-backdrop.open");
@@ -505,6 +502,8 @@ function bindCoreEvents() {
       closeThemeBuilderModal();
       closePluginConfigModal();
       closePluginReportModal();
+      closePluginTrustModal();
+      closeUpdateModal();
       return true;
     }
     if (state.currentView !== "dashboard") {
@@ -558,9 +557,12 @@ function bindFrontendErrorLogging() {
     if (reportedCount >= 20 || !message) return;
     reportedCount += 1;
     try {
+      const csrf = document.querySelector('meta[name="medya-csrf"]')?.getAttribute("content") || "";
+      const headers = { "Content-Type": "application/json" };
+      if (csrf) headers["X-Medya-Token"] = csrf;
       fetch("/api/logs/client", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ level: "ERROR", message: String(message).slice(0, 400), detail: String(detail).slice(0, 1000) }),
       }).catch(() => {});
     } catch {
@@ -606,9 +608,10 @@ async function init() {
     if (prefs?.startup_view && prefs.startup_view !== "dashboard") {
       switchView(prefs.startup_view, prefs.startup_view === "library" ? "all" : null);
     }
-    // Optional non-blocking MAL auto-sync & opt-in cloud auto-backup on app start
+    // Optional non-blocking MAL auto-sync, opt-in cloud auto-backup & silent GitHub update check
     runMalAutoSyncIfEnabled();
     runAutoCloudBackupIfEnabled();
+    setTimeout(() => checkForUpdatesUi({ force: false, silent: true }), 1400);
   } catch (err) {
     toast("Sunucuya bağlanılamadı: " + err.message, "error");
   }

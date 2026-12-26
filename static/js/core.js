@@ -474,10 +474,17 @@ function toast(msg, type = "info") {
   }, 2800);
 }
 
+function getCsrfToken() {
+  return document.querySelector('meta[name="medya-csrf"]')?.getAttribute("content") || "";
+}
+
 async function api(url, opts = {}) {
+  const csrf = getCsrfToken();
+  const baseHeaders = { "Content-Type": "application/json" };
+  if (csrf) baseHeaders["X-Medya-Token"] = csrf;
   const res = await fetch(url, {
-    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
     ...opts,
+    headers: { ...baseHeaders, ...(opts.headers || {}) },
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

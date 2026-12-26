@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import re
+import socket
 import struct
 import threading
 import time
@@ -23,6 +25,10 @@ USER_AGENT = (
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 MedyaGunlugu/2.0"
 )
 
+# Production default is strictly False (blocks SSRF to localhost/LAN/metadata IPs).
+# Offline unit tests may temporarily toggle this in-process for local mock image servers.
+ALLOW_LOCAL_IMAGE_URLS_FOR_TEST = False
+
 _PROXY_SYNC_LOCK = threading.Lock()
 _INFLIGHT_URL_LOCKS: dict[str, threading.Lock] = {}
 _HOST_SEMAPHORES: dict[str, threading.BoundedSemaphore] = {}
@@ -30,18 +36,72 @@ _HEALED_COVER_URLS: set[tuple[str, str]] = set()
 _MAX_CONCURRENT_PER_HOST = 4
 
 
+def assert_safe_public_http_url(url: str) -> str:
+    """
+    SSRF koruması: Görsel proxy ve uzak medya önbelleğinin yerel ağ (127.0.0.1, 10.x, 192.168.x,
+    172.16.x, 169.254.169.254, ::1) adreslerine veya kimlik bilgili URL'lere istek atmasını engeller.
+    """
+    clean = str(url or "").strip()
+    parsed = urllib.parse.urlparse(clean)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Sadece geçerli http/https URL desteklenir.")
+    if parsed.username or parsed.password:
+        raise ValueError("URL içinde kimlik bilgisi kullanılamaz.")
+    if ALLOW_LOCAL_IMAGE_URLS_FOR_TEST:
+        return clean
+
+    host = parsed.hostname.strip().lower().rstrip(".")
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local") or host.endswith(".internal"):
+        raise ValueError("Güvenlik engeli: Yerel ağ / localhost adreslerinden görsel çekilemez.")
+
+    def _check_ip(ip_str: str) -> None:
+        ip_obj = ipaddress.ip_address(ip_str)
+        if (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        ):
+            raise ValueError("Güvenlik engeli: Özel/yerel IP adreslerinden görsel çekilemez (SSRF koruması).")
+
+    try:
+        _check_ip(host)
+        return clean
+    except ValueError as exc:
+        if "Güvenlik engeli" in str(exc):
+            raise
+
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+    except OSError:
+        # DNS resolution failure will surface cleanly during urlopen
+        return clean
+    for info in infos:
+        _check_ip(info[4][0])
+    return clean
+
+
+class _SafePublicRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        assert_safe_public_http_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_SAFE_URL_OPENER = urllib.request.build_opener(_SafePublicRedirectHandler)
+
+
 def fetch_url_bytes(url: str, timeout: float = 8.0) -> tuple[bytes, str]:
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme not in ("http", "https"):
-        raise ValueError("Sadece http/https URL desteklenir.")
+    clean = assert_safe_public_http_url(url)
     req = urllib.request.Request(
-        url,
+        clean,
         headers={
             "User-Agent": USER_AGENT,
             "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _SAFE_URL_OPENER.open(req, timeout=timeout) as resp:
         ctype = resp.headers.get("Content-Type", "application/octet-stream").split(";")[0].strip()
         data = resp.read(12 * 1024 * 1024)
         return data, ctype
@@ -331,14 +391,12 @@ def _heal_remote_cover_in_db(remote_url: str, local_cover_url: str) -> None:
 
 def fetch_or_cache_proxy_image(target_url: str) -> tuple[bytes, str, str]:
     """
-    /api/image-proxy isteklerini kalıcı yerel disk önbelleği, tekil-uçuş (singleflight) kilidi,
+    /api/image-proxy isteklerini SSRF koruması, kalıcı yerel disk önbelleği, tekil-uçuş (singleflight) kilidi,
     sunucu başına eşzamanlılık sınırı (CDN hız sınırı koruması), otomatik yeniden deneme ve
     SQLite kendi-kendini-onarma (self-healing) ile karşılar.
     """
-    url = str(target_url or "").strip()
+    url = assert_safe_public_http_url(target_url)
     parsed = urllib.parse.urlparse(url)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise ValueError("Geçerli bir http/https görsel URL'si gerekli.")
 
     db.ensure_directories()
     url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()[:18]

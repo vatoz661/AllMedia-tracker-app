@@ -181,9 +181,12 @@
   }
 
   async function api(url, opts = {}) {
+    const csrf = document.querySelector('meta[name="medya-csrf"]')?.getAttribute("content") || "";
+    const baseHeaders = { "Content-Type": "application/json" };
+    if (csrf) baseHeaders["X-Medya-Token"] = csrf;
     const res = await fetch(url, {
-      headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
       ...opts,
+      headers: { ...baseHeaders, ...(opts.headers || {}) },
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);

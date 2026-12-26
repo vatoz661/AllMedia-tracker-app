@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import base64
+import hmac
 import json
 import mimetypes
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -21,9 +23,11 @@ from pathlib import Path
 from typing import Any
 
 from . import browsers, config, db, logger as app_logger, media_utils
-from .services import backup, calendar, cloud_backup, device_sync, dramas as dramas_svc, episodes, hltb as hltb_svc, mal_sync, plugins, search
+from .services import backup, calendar, cloud_backup, device_sync, dramas as dramas_svc, episodes, hltb as hltb_svc, mal_sync, plugins, search, updater
 
 SERVER_REF: dict[str, Any] = {"httpd": None}
+SESSION_CSRF_TOKEN: str = secrets.token_urlsafe(24)
+_ALLOWED_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
 
 class AppHTTPServer(ThreadingHTTPServer):
@@ -55,6 +59,82 @@ class AppHandler(BaseHTTPRequestHandler):
             return
         self.send_json(data, status=status)
 
+    def _write_security_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "no-referrer")
+
+    def _reject_security(self, message: str) -> bool:
+        """403 yanıtı göndermeden önce küçük istek gövdesini okuyup Windows TCP RST (WinError 10053) önler."""
+        try:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            if 0 < length <= 65536:
+                self.rfile.read(length)
+        except Exception:
+            pass
+        self.close_connection = True
+        self.send_json({"error": message}, status=403)
+        return False
+
+    def _validate_request_security(self, is_mutation: bool = False) -> bool:
+        """
+        DNS Rebinding & Localhost CSRF koruması:
+          1. Host başlığı yalnızca 127.0.0.1 / localhost / [::1] olabilir.
+          2. Yabancı Origin veya Sec-Fetch-Site: cross-site istekleri reddedilir.
+          3. Tarayıcı kaynaklı tüm yazma isteklerinde (POST/PUT/PATCH/DELETE) oturuma özel
+             X-Medya-Token CSRF anahtarı zorunludur.
+        """
+        host_hdr = (self.headers.get("Host") or "").strip().lower()
+        if host_hdr:
+            host_only = host_hdr.split("]", 1)[0] + "]" if host_hdr.startswith("[") else host_hdr.split(":", 1)[0]
+            if host_only not in _ALLOWED_LOCAL_HOSTS:
+                app_logger.warning("security", f"DNS Rebinding engellendi: geçersiz Host={host_hdr[:80]}")
+                return self._reject_security("Geçersiz Host başlığı (yerel güvenlik koruması).")
+
+        if not is_mutation:
+            return True
+
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin:
+            if origin.lower() == "null":
+                app_logger.warning("security", "CSRF engellendi: Origin=null")
+                return self._reject_security("Çapraz kaynak (Origin: null) isteği engellendi.")
+            op = urllib.parse.urlparse(origin)
+            ohost = (op.hostname or "").lower()
+            if ohost not in _ALLOWED_LOCAL_HOSTS or (op.port and op.port != self._server_port()):
+                app_logger.warning("security", f"CSRF engellendi: yabancı Origin={origin[:100]}")
+                return self._reject_security("Yabancı kaynak (CSRF) isteği engellendi.")
+
+        sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sfs and sfs not in ("same-origin", "none"):
+            app_logger.warning("security", f"CSRF engellendi: Sec-Fetch-Site={sfs}")
+            return self._reject_security("Çapraz site (Sec-Fetch-Site) isteği engellendi.")
+
+        referer = (self.headers.get("Referer") or "").strip()
+        if referer:
+            rp = urllib.parse.urlparse(referer)
+            rhost = (rp.hostname or "").lower()
+            if rhost and rhost not in _ALLOWED_LOCAL_HOSTS:
+                app_logger.warning("security", f"CSRF engellendi: yabancı Referer={referer[:100]}")
+                return self._reject_security("Yabancı yönlendirici (Referer) isteği engellendi.")
+
+        # Browser-originated mutation requests MUST carry the session CSRF token
+        ua = (self.headers.get("User-Agent") or "").strip()
+        is_browser_req = bool(
+            origin
+            or referer
+            or sfs
+            or self.headers.get("Sec-Fetch-Mode")
+            or ua.startswith("Mozilla/")
+        )
+        if is_browser_req:
+            provided = (self.headers.get("X-Medya-Token") or "").strip()
+            if not provided or not hmac.compare_digest(provided, SESSION_CSRF_TOKEN):
+                app_logger.warning("security", f"CSRF token eksik/geçersiz: {self.command} {self.path}")
+                return self._reject_security("Oturum güvenlik anahtarı (CSRF) doğrulanamadı. Sayfayı yenileyip tekrar dene.")
+
+        return True
+
     def send_json(self, data: Any, status: int = 200) -> None:
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         try:
@@ -62,6 +142,7 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self._write_security_headers()
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -83,6 +164,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control", f"public, max-age={cache_max_age}")
             else:
                 self.send_header("Cache-Control", "no-store")
+            self._write_security_headers()
             if extra_headers:
                 for hk, hv in extra_headers.items():
                     self.send_header(hk, hv)
@@ -153,6 +235,8 @@ class AppHandler(BaseHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
         try:
             self._headers_sent = False
+            if not self._validate_request_security(is_mutation=False):
+                return
             if path == "/api/health":
                 self.send_json({
                     "ok": True,
@@ -191,6 +275,9 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.handle_get_browser_settings()
             elif path == "/api/settings/preferences":
                 self.send_json({"preferences": db.load_app_preferences()})
+            elif path == "/api/updates/check":
+                force = (qs.get("force", ["0"])[0] or "0").strip().lower() in ("1", "true", "yes")
+                self.send_json(updater.check_for_updates(force=force))
             elif path == "/api/covers/audit":
                 self.send_json({"ok": True, **search.audit_library_covers()})
             elif path == "/api/sync/mal/status":
@@ -323,6 +410,8 @@ class AppHandler(BaseHTTPRequestHandler):
         if app_logger.is_http_request_logging_enabled() and not path.startswith("/api/logs"):
             app_logger.debug("http", f"POST {path}")
         try:
+            if not self._validate_request_security(is_mutation=True):
+                return
             if path == "/api/entries":
                 self.handle_create_entry(self.read_json_body())
             elif path.startswith("/api/entries/") and path.endswith("/episodes/bulk"):
@@ -617,6 +706,8 @@ class AppHandler(BaseHTTPRequestHandler):
     def do_PUT(self) -> None:
         path = urllib.parse.urlparse(self.path).path
         try:
+            if not self._validate_request_security(is_mutation=True):
+                return
             if path.startswith("/api/entries/"):
                 if path.endswith("/episodes/upsert"):
                     self.handle_upsert_episode(self._parse_entry_sub_id(path, "/episodes/upsert"), self.read_json_body())
@@ -662,6 +753,10 @@ class AppHandler(BaseHTTPRequestHandler):
                 saved = app_logger.save_log_settings(body.get("settings", body))
                 app_logger.info("system", f"Log ayarları güncellendi (seviye={saved['level']}, aktif={saved['enabled']}).")
                 self.send_json({"ok": True, "settings": saved})
+            elif path == "/api/updates/settings":
+                body = self.read_json_body()
+                saved = updater.save_update_settings(body.get("settings", body))
+                self.send_json(updater._build_ui_response(saved, saved.get("cached_release"), cached=True))
             elif path == "/api/backup/cloud/settings":
                 body = self.read_json_body()
                 saved = cloud_backup.save_cloud_backup_settings(body.get("settings", body))
@@ -681,6 +776,9 @@ class AppHandler(BaseHTTPRequestHandler):
             elif path.startswith("/api/calendar/events/"):
                 eid = self._parse_id(path, "/api/calendar/events/")
                 self.send_json({"event": calendar.update_calendar_event(eid, self.read_json_body())})
+            elif path == "/api/plugins/security":
+                body = self.read_json_body()
+                self.send_json(plugins.set_plugins_safe_mode(bool(body.get("safe_mode", False))))
             elif path.startswith("/api/plugins/"):
                 self._handle_plugin_put(path, urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query), self.read_json_body())
             else:
@@ -697,6 +795,8 @@ class AppHandler(BaseHTTPRequestHandler):
     def do_PATCH(self) -> None:
         path = urllib.parse.urlparse(self.path).path
         try:
+            if not self._validate_request_security(is_mutation=True):
+                return
             if path.startswith("/api/entries/"):
                 self.handle_update_entry(self._parse_id(path, "/api/entries/"), self.read_json_body(), partial=True)
             elif path.startswith("/api/gifs/"):
@@ -721,6 +821,8 @@ class AppHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
         try:
+            if not self._validate_request_security(is_mutation=True):
+                return
             if path.startswith("/api/entries/"):
                 if path.endswith("/episodes"):
                     self.handle_delete_episodes(self._parse_entry_sub_id(path, "/episodes"), qs)
@@ -1514,6 +1616,9 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def _handle_plugin_get(self, path: str, qs: dict[str, list[str]]) -> None:
         pid, sub = self._split_plugin_path(path)
+        if sub == "inspect":
+            self.send_json(plugins.inspect_plugin_security(pid))
+            return
         if sub == "config":
             self.send_json({"ok": True, "plugin_id": pid, "config": plugins.load_plugin_config(pid)})
             return
@@ -1529,7 +1634,10 @@ class AppHandler(BaseHTTPRequestHandler):
         if sub.startswith("assets/"):
             rel = sub.removeprefix("assets/")
             raw, ctype = plugins.serve_plugin_asset(pid, rel)
-            self.send_bytes(raw, ctype, status=200)
+            extra = {}
+            if rel.lower().endswith(".svg") or ctype == "image/svg+xml":
+                extra["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+            self.send_bytes(raw, ctype, status=200, extra_headers=extra or None)
             return
         if sub.startswith("custom/"):
             custom_sub = "/" + sub.removeprefix("custom/").lstrip("/")
@@ -1799,15 +1907,21 @@ class AppHandler(BaseHTTPRequestHandler):
         if ".." in rel:
             raise FileNotFoundError()
         target = (config.STATIC_DIR / rel).resolve()
-        if not str(target).startswith(str(config.STATIC_DIR.resolve())) or not target.is_file():
+        if not target.is_relative_to(config.STATIC_DIR.resolve()) or not target.is_file():
             raise FileNotFoundError()
         ctype, _ = mimetypes.guess_type(str(target))
+        raw_bytes = target.read_bytes()
         if target.suffix == ".js":
             ctype = "application/javascript; charset=utf-8"
         elif target.suffix == ".css":
             ctype = "text/css; charset=utf-8"
         elif target.suffix == ".html":
             ctype = "text/html; charset=utf-8"
+            html_txt = raw_bytes.decode("utf-8")
+            meta_tag = f'<meta name="medya-csrf" content="{SESSION_CSRF_TOKEN}" />'
+            if "</head>" in html_txt and 'name="medya-csrf"' not in html_txt:
+                html_txt = html_txt.replace("</head>", f"  {meta_tag}\n</head>", 1)
+                raw_bytes = html_txt.encode("utf-8")
         elif target.suffix == ".svg":
             ctype = "image/svg+xml"
-        self.send_bytes(target.read_bytes(), ctype or "application/octet-stream")
+        self.send_bytes(raw_bytes, ctype or "application/octet-stream")
