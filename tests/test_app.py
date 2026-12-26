@@ -59,8 +59,10 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
         config.LOG_FILE = config.LOGS_DIR / "app.log"
         config.DB_PATH = config.DATA_DIR / "media_tracker.db"
         db.init_db()
-        from backend import logger as app_logger
+        from backend import logger as app_logger, media_utils
         app_logger.init_logging()
+        cls._orig_allow_local_imgs = media_utils.ALLOW_LOCAL_IMAGE_URLS_FOR_TEST
+        media_utils.ALLOW_LOCAL_IMAGE_URLS_FOR_TEST = True
 
         cls.httpd = AppHTTPServer(("127.0.0.1", 0), AppHandler)
         cls.port = cls.httpd.server_address[1]
@@ -70,8 +72,9 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
-        from backend import logger as app_logger
+        from backend import logger as app_logger, media_utils
         from backend.services import plugins
+        media_utils.ALLOW_LOCAL_IMAGE_URLS_FOR_TEST = cls._orig_allow_local_imgs
         plugins.unload_all_plugins()
         app_logger.close_logger()
         cls.httpd.shutdown()
@@ -3744,6 +3747,220 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
         entries_list = json.loads(raw_l)["entries"]
         self.assertGreaterEqual(len(entries_list), 500)
         self.assertLess(elapsed, 2.0, f"/api/entries took too long for 500+ items: {elapsed:.2f}s")
+
+    def test_37_hltb_sync_profile_csv_merge_and_benchmarks(self) -> None:
+        """HLTB hibrit senkronizasyon: hpKey/hpVal token, public profil çekimi, CSV/JSON aktarım, çakışma koruma ve toplu süre."""
+        from backend.services import hltb as hltb_svc, hltb_sync
+
+        # Seed a local game with custom advanced review sub-ratings & personal notes (must NEVER be wiped!)
+        st_seed, _, seed_raw = self.req("POST", "/api/entries", {
+            "title": "Hollow Knight",
+            "category": "game",
+            "status": "in_progress",
+            "progress_current": 18,
+            "progress_unit": "saat",
+            "rating": 9.2,
+            "notes": "Kisisel ozel notum",
+            "review": {
+                "sub_ratings": {"music": 10.0, "art": 9.5},
+                "highlights": [{"name": "Mantis Lords", "rating": 9.8, "note": "Harika ritim", "favorite": True}],
+            },
+        })
+        self.assertEqual(st_seed, 201)
+        hk_id = json.loads(seed_raw)["entry"]["id"]
+
+        # Seed a second game with missing HLTB benchmark for bulk fill test
+        st_seed2, _, _ = self.req("POST", "/api/entries", {
+            "title": "Celeste",
+            "category": "game",
+            "status": "completed",
+            "progress_current": 9,
+            "progress_unit": "saat",
+        })
+        self.assertEqual(st_seed2, 201)
+
+        # Mock HLTB server verifying hpKey/hpVal headers+body, /api/user, and /api/user/{id}/games/list
+        seen_find_checks: list[bool] = []
+
+        class MockHltbHandler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def _send_json(self, obj, code=200):
+                b = json.dumps(obj).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def do_GET(self):
+                if self.path.startswith("/api/find/init"):
+                    self._send_json({"token": "tok_abc_123", "hpKey": "ign_hp99", "hpVal": "val_xyz"})
+                elif self.path.startswith("/api/user?n="):
+                    self._send_json({"user_id": 7742})
+                else:
+                    self._send_json({}, 404)
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0") or "0")
+                body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+                if self.path == "/api/find":
+                    ok_tok = (
+                        self.headers.get("x-auth-token") == "tok_abc_123"
+                        and self.headers.get("x-hp-key") == "ign_hp99"
+                        and self.headers.get("x-hp-val") == "val_xyz"
+                        and body.get("ign_hp99") == "val_xyz"
+                    )
+                    seen_find_checks.append(ok_tok)
+                    if not ok_tok:
+                        self._send_json({"error": "bad hp token"}, 403)
+                        return
+                    q = " ".join(body.get("searchTerms") or []).lower()
+                    if "celeste" in q:
+                        self._send_json({
+                            "data": [{
+                                "game_id": 42818,
+                                "game_name": "Celeste",
+                                "comp_main": 28800,
+                                "comp_plus": 46800,
+                                "comp_100": 133200,
+                                "release_world": 2018,
+                            }]
+                        })
+                    else:
+                        self._send_json({"data": []})
+                elif self.path == "/api/user/7742/games/list":
+                    self._send_json({
+                        "data": {
+                            "gamesList": [
+                                {
+                                    "game_id": 26286,
+                                    "custom_title": "Hollow Knight",
+                                    "platform": "PC",
+                                    "list_comp": 1,
+                                    "comp_plus": 144000,  # 40.0h
+                                    "comp_main_avg": 97200,  # 27.0h
+                                    "comp_plus_avg": 151200,  # 42.0h
+                                    "comp_100_avg": 230400,  # 64.0h
+                                    "review_score": 98,  # 9.8
+                                    "date_complete": "2026-03-15",
+                                    "review_notes": "HLTB notu",
+                                },
+                                {
+                                    "game_id": 68151,
+                                    "custom_title": "Elden Ring HLTB Sync Test",
+                                    "platform": "PlayStation 5",
+                                    "list_playing": 1,
+                                    "comp_main": 216000,  # 60.0h
+                                    "review_score": 95,  # 9.5
+                                    "date_start": "2026-04-01",
+                                },
+                                {
+                                    "game_id": 99001,
+                                    "custom_title": "Backlog Indie Title",
+                                    "platform": "Steam Deck",
+                                    "list_backlog": 1,
+                                },
+                            ]
+                        }
+                    })
+                else:
+                    self._send_json({}, 404)
+
+        srv = HTTPServer(("127.0.0.1", 0), MockHltbHandler)
+        mport = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        orig_base = hltb_svc.HLTB_BASE
+        try:
+            hltb_svc.HLTB_BASE = f"http://127.0.0.1:{mport}"
+            with hltb_svc._CACHE_LOCK:
+                hltb_svc._DISCOVERY_CACHE.update({"endpoint": "", "token": "", "hp_key": "", "hp_val": "", "fetched_at": 0.0})
+
+            # 1. Public profile pull with fill_missing (preserves local Hollow Knight rating 9.2 & notes & sub_ratings!)
+            st_p, _, raw_p = self.req("POST", "/api/sync/hltb/pull", {
+                "username": "https://howlongtobeat.com/user/TestGamer/games",
+                "conflict_mode": "fill_missing",
+            })
+            self.assertEqual(st_p, 200)
+            res_p = json.loads(raw_p)
+            self.assertTrue(res_p["ok"])
+            self.assertEqual(res_p["added"], 2)
+            self.assertEqual(res_p["updated"], 1)
+
+            _, _, hk_raw = self.req("GET", f"/api/entries/{hk_id}")
+            hk = json.loads(hk_raw)["entry"]
+            self.assertEqual(hk["external_id"], "hltb:26286")
+            self.assertEqual(hk["status"], "in_progress")  # preserved in fill_missing
+            self.assertAlmostEqual(hk["rating"], 9.2, places=1)  # preserved
+            self.assertEqual(hk["notes"], "Kisisel ozel notum")  # preserved
+            self.assertAlmostEqual(hk["review"]["sub_ratings"]["music"], 10.0, places=1)
+            self.assertAlmostEqual(hk["review"]["hltb"]["main_hours"], 27.0, places=1)
+
+            # 2. Re-pull with update_from_hltb -> updates status/hours/rating while STILL preserving custom notes & sub_ratings!
+            st_u, _, raw_u = self.req("POST", "/api/sync/hltb/pull", {
+                "username": "TestGamer",
+                "conflict_mode": "update_from_hltb",
+            })
+            self.assertEqual(st_u, 200)
+            _, _, hk_raw2 = self.req("GET", f"/api/entries/{hk_id}")
+            hk2 = json.loads(hk_raw2)["entry"]
+            self.assertEqual(hk2["status"], "completed")
+            self.assertAlmostEqual(hk2["progress_current"], 40.0, places=1)
+            self.assertAlmostEqual(hk2["rating"], 9.8, places=1)
+            self.assertEqual(hk2["notes"], "Kisisel ozel notum")
+            self.assertAlmostEqual(hk2["review"]["sub_ratings"]["music"], 10.0, places=1)
+
+            # 3. Bulk fill missing benchmarks verifies hpKey/hpVal protocol on /api/find
+            st_fb, _, raw_fb = self.req("POST", "/api/sync/hltb/fill-benchmarks", {"limit": 10})
+            self.assertEqual(st_fb, 200)
+            fb = json.loads(raw_fb)
+            self.assertGreaterEqual(fb["updated"], 1)
+            self.assertTrue(seen_find_checks and all(seen_find_checks))
+
+            # 4. CSV import + JSON paste import + CSV export round-trip
+            csv_sample = (
+                "Title,Platform,Play Status,Start Date,Completion Date,Hours Played,Main Story,Main + Extras,Completionist,Review,Notes,HLTB URL\n"
+                '"Hades II",PC,Playing,2026-05-01,,25h 30m,20h,45h,80h,90,"Harika roguelike",https://howlongtobeat.com/game/118207\n'
+                '"Retired Demo Game",Switch,Retired,,,2h,,,,,Sarmadi,\n'
+            )
+            st_csv, _, raw_csv = self.req("POST", "/api/sync/hltb/import-csv", {"csv_text": csv_sample})
+            self.assertEqual(st_csv, 200)
+            self.assertEqual(json.loads(raw_csv)["added"], 2)
+
+            # Re-importing same CSV creates 0 duplicates
+            st_csv2, _, raw_csv2 = self.req("POST", "/api/sync/hltb/import-csv", {"csv_text": csv_sample})
+            self.assertEqual(st_csv2, 200)
+            self.assertEqual(json.loads(raw_csv2)["added"], 0)
+
+            # JSON paste import
+            st_js, _, raw_js = self.req("POST", "/api/sync/hltb/import-json", {
+                "json_text": json.dumps([{"game_id": 55501, "game_name": "Pasted JSON RPG", "platform": "PC", "list_comp": 1, "comp_main": 36000, "review_score": 85}])
+            })
+            self.assertEqual(st_js, 200)
+            self.assertEqual(json.loads(raw_js)["added"], 1)
+
+            # Export HLTB CSV & Status endpoint
+            st_exp, ct_exp, exp_bytes = self.req("GET", "/api/sync/hltb/export-csv")
+            self.assertEqual(st_exp, 200)
+            self.assertIn("text/csv", ct_exp)
+            exp_txt = exp_bytes.decode("utf-8-sig")
+            self.assertIn("Hollow Knight", exp_txt)
+            self.assertIn("Hades II", exp_txt)
+            self.assertIn("Pasted JSON RPG", exp_txt)
+
+            st_stat, _, raw_stat = self.req("GET", "/api/sync/hltb/status")
+            self.assertEqual(st_stat, 200)
+            stat = json.loads(raw_stat)
+            self.assertEqual(stat["settings"]["username"], "TestGamer")
+            self.assertGreaterEqual(stat["stats"]["linked_games"], 5)
+        finally:
+            hltb_svc.HLTB_BASE = orig_base
+            with hltb_svc._CACHE_LOCK:
+                hltb_svc._DISCOVERY_CACHE.update({"endpoint": "", "token": "", "hp_key": "", "hp_val": "", "fetched_at": 0.0})
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

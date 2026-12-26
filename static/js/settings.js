@@ -25,7 +25,7 @@ let activeCloudProvider = "local_folder";
 let gdrivePollTimer = null;
 
 function switchSettingsTab(tabKey) {
-  const valid = new Set(["general", "mal", "plugins", "media", "search", "app", "device_sync", "data", "logs"]);
+  const valid = new Set(["general", "mal", "hltb", "plugins", "media", "search", "app", "device_sync", "data", "logs"]);
   const next = valid.has(tabKey) ? tabKey : "general";
   $$("#settingsNav .settings-nav-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.settingsTab === next);
@@ -1655,6 +1655,21 @@ export function bindSettingsEvents() {
     toast("Bulut anahtarları temizlendi ve özellik kapatıldı.", "info");
   });
 
+  // HLTB Sync bindings
+  $("#btnSaveHltbSettings")?.addEventListener("click", saveHltbSyncSettings);
+  $("#btnHltbPullUsername")?.addEventListener("click", handleHltbPullUsername);
+  $("#btnHltbFillBenchmarks")?.addEventListener("click", handleHltbFillBenchmarks);
+  $("#btnHltbExportCsv")?.addEventListener("click", () => {
+    window.location.href = "/api/sync/hltb/export-csv";
+  });
+  $("#btnOpenHltbExportPage")?.addEventListener("click", () => {
+    api("/api/open-external", { method: "POST", body: JSON.stringify({ url: "https://howlongtobeat.com/user" }) }).catch(() => {
+      window.open("https://howlongtobeat.com/user", "_blank");
+    });
+  });
+  $("#inputHltbFile")?.addEventListener("change", handleHltbFileUpload);
+  $("#btnHltbImportJson")?.addEventListener("click", handleHltbJsonPasteImport);
+
   // Device LAN Sync (PC <-> Android) bindings
   $("#btnDsHostStart")?.addEventListener("click", handleDsHostStart);
   $("#btnDsHostStop")?.addEventListener("click", handleDsHostStop);
@@ -2189,4 +2204,198 @@ async function handleIgnoreUpdateVersion() {
   }
 }
 
-export { loadAppPreferences, loadDeviceSyncStatus, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget };
+/* -------------------- HowLongToBeat Sync -------------------- */
+
+let hltbAutoSyncDone = false;
+
+function renderHltbSyncStatus(res) {
+  if (!res) return;
+  const cfg = res.settings || {};
+  const st = res.stats || {};
+  if ($("#hltbUsername") && !$("#hltbUsername").matches(":focus")) {
+    $("#hltbUsername").value = cfg.username || "";
+  }
+  if ($("#hltbConflictMode")) {
+    $("#hltbConflictMode").value = cfg.conflict_mode || "fill_missing";
+  }
+  if ($("#hltbAutoStart")) {
+    $("#hltbAutoStart").checked = Boolean(cfg.auto_sync_on_start);
+  }
+  const badge = $("#navBadgeHltb");
+  if (badge) {
+    badge.textContent = String(st.linked_games || 0);
+    badge.style.display = (st.linked_games || 0) > 0 ? "inline-flex" : "none";
+  }
+  if ($("#hltbStatusBadge")) {
+    $("#hltbStatusBadge").textContent = cfg.last_sync_at ? `Son: ${cfg.last_sync_at.slice(0, 16)}` : "Hazır";
+  }
+  if ($("#hltbStatsStrip")) {
+    const baseText = `🎮 ${st.total_games || 0} oyun • 🔗 ${st.linked_games || 0} HLTB bağlı • ⏱️ ${st.with_benchmarks || 0} kıyaslama süresi dolu (${st.missing_benchmarks || 0} eksik)`;
+    $("#hltbStatsStrip").textContent = cfg.last_sync_summary ? `${baseText} — ${cfg.last_sync_summary}` : baseText;
+  }
+}
+
+async function loadHltbSyncStatus() {
+  try {
+    const res = await api("/api/sync/hltb/status");
+    renderHltbSyncStatus(res);
+  } catch {
+    // ignore
+  }
+}
+
+async function saveHltbSyncSettings() {
+  const settings = {
+    username: ($("#hltbUsername")?.value || "").trim(),
+    conflict_mode: $("#hltbConflictMode")?.value || "fill_missing",
+    auto_sync_on_start: Boolean($("#hltbAutoStart")?.checked),
+  };
+  try {
+    const res = await api("/api/sync/hltb/settings", {
+      method: "PUT",
+      body: JSON.stringify({ settings }),
+    });
+    renderHltbSyncStatus(res);
+    toast("HowLongToBeat ayarları kaydedildi ✓", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+function showHltbResult(msg, ok = true) {
+  const banner = $("#hltbSyncResult");
+  if (!banner) return;
+  banner.style.display = "block";
+  banner.className = `mal-result-banner ${ok ? "success" : "error"}`;
+  banner.textContent = msg;
+}
+
+async function handleHltbPullUsername() {
+  const btn = $("#btnHltbPullUsername");
+  const username = ($("#hltbUsername")?.value || "").trim();
+  const conflict_mode = $("#hltbConflictMode")?.value || "fill_missing";
+  if (!username) {
+    toast("Önce HowLongToBeat kullanıcı adını gir.", "error");
+    $("#hltbUsername")?.focus();
+    return;
+  }
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ Çekiliyor...";
+  }
+  try {
+    const res = await api("/api/sync/hltb/pull", {
+      method: "POST",
+      body: JSON.stringify({ username, conflict_mode }),
+    });
+    showHltbResult(`✅ ${res.summary}`, true);
+    toast("HowLongToBeat çekimi tamamlandı ✓", "success");
+    await loadHltbSyncStatus();
+    await actions.loadEntries?.();
+  } catch (err) {
+    showHltbResult(`❌ ${err.message}`, false);
+    toast(err.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "🔄 HLTB'den Çek";
+    }
+  }
+}
+
+async function handleHltbFileUpload(ev) {
+  const file = ev.target?.files?.[0];
+  if (!file) return;
+  const conflict_mode = $("#hltbConflictMode")?.value || "fill_missing";
+  try {
+    const text = await file.text();
+    const trimmed = text.trim();
+    const isJson = file.name.toLowerCase().endsWith(".json") || trimmed.startsWith("\u007b") || trimmed.startsWith("\u005b");
+    const res = isJson
+      ? await api("/api/sync/hltb/import-json", { method: "POST", body: JSON.stringify({ json_text: text, conflict_mode }) })
+      : await api("/api/sync/hltb/import-csv", { method: "POST", body: JSON.stringify({ csv_text: text, conflict_mode }) });
+    showHltbResult(`✅ ${res.summary}`, true);
+    toast("HLTB dosyası başarıyla aktarıldı ✓", "success");
+    await loadHltbSyncStatus();
+    await actions.loadEntries?.();
+  } catch (err) {
+    showHltbResult(`❌ ${err.message}`, false);
+    toast(err.message, "error");
+  } finally {
+    ev.target.value = "";
+  }
+}
+
+async function handleHltbJsonPasteImport() {
+  const raw = ($("#hltbJsonPaste")?.value || "").trim();
+  const conflict_mode = $("#hltbConflictMode")?.value || "fill_missing";
+  if (!raw) {
+    toast("Aktarmak için önce JSON metnini yapıştır.", "error");
+    return;
+  }
+  try {
+    const res = await api("/api/sync/hltb/import-json", {
+      method: "POST",
+      body: JSON.stringify({ json_text: raw, conflict_mode }),
+    });
+    if ($("#hltbJsonPaste")) $("#hltbJsonPaste").value = "";
+    showHltbResult(`✅ ${res.summary}`, true);
+    toast("HLTB JSON başarıyla aktarıldı ✓", "success");
+    await loadHltbSyncStatus();
+    await actions.loadEntries?.();
+  } catch (err) {
+    showHltbResult(`❌ ${err.message}`, false);
+    toast(err.message, "error");
+  }
+}
+
+async function handleHltbFillBenchmarks() {
+  const btn = $("#btnHltbFillBenchmarks");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ Süreler çekiliyor...";
+  }
+  try {
+    const res = await api("/api/sync/hltb/fill-benchmarks", {
+      method: "POST",
+      body: JSON.stringify({ limit: 15 }),
+    });
+    showHltbResult(`✅ ${res.message}`, true);
+    toast(res.message || "HLTB süreleri güncellendi ✓", "success");
+    await loadHltbSyncStatus();
+    await actions.loadEntries?.();
+  } catch (err) {
+    showHltbResult(`❌ ${err.message}`, false);
+    toast(err.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "⏱️ Eksik Oyun Sürelerini Doldur";
+    }
+  }
+}
+
+async function runHltbAutoSyncIfEnabled() {
+  if (hltbAutoSyncDone) return;
+  hltbAutoSyncDone = true;
+  try {
+    const st = await api("/api/sync/hltb/status");
+    if (st?.settings?.auto_sync_on_start && st?.settings?.username) {
+      const res = await api("/api/sync/hltb/pull", {
+        method: "POST",
+        body: JSON.stringify({
+          username: st.settings.username,
+          conflict_mode: st.settings.conflict_mode || "fill_missing",
+        }),
+      });
+      if ((res.added || 0) + (res.updated || 0) > 0) {
+        toast(`HLTB otomatik senkron: ${res.summary}`, "info");
+        await actions.loadEntries?.();
+      }
+    }
+  } catch {
+    // silent auto-sync failure
+  }
+}
+
+export { loadAppPreferences, loadDeviceSyncStatus, loadHltbSyncStatus, runHltbAutoSyncIfEnabled, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget };

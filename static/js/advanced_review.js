@@ -396,7 +396,7 @@ function renderHltbComparisonCard() {
       </div>
     </div>
     ${verdictHtml}
-    ${h.game_name ? `<div class="hltb-source-meta">Kaynak: <strong>${esc(h.game_name)}</strong> (${esc(h.source || "HowLongToBeat")})</div>` : ""}
+    ${h.game_name || h.hltb_id ? `<div class="hltb-source-meta" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Kaynak: <strong>${esc(h.game_name || `HLTB #${h.hltb_id}`)}</strong> (${esc(h.source || "HowLongToBeat")})</span>${h.hltb_id ? `<a class="btn-ghost btn-xs" href="https://howlongtobeat.com/submit/game/${encodeURIComponent(String(h.hltb_id))}" target="_blank" rel="noopener">⏱️ HLTB'de Güncelle ↗</a>` : ""}</div>` : ""}
   `;
 }
 
