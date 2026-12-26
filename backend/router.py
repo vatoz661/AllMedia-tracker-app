@@ -26,6 +26,7 @@ from . import browsers, config, db, logger as app_logger, media_utils
 from .services import backup, calendar, cloud_backup, device_sync, dramas as dramas_svc, episodes, hltb as hltb_svc, hltb_sync, mal_sync, plugins, search, updater
 
 SERVER_REF: dict[str, Any] = {"httpd": None}
+ROUTER_REV: int = 252
 SESSION_CSRF_TOKEN: str = secrets.token_urlsafe(24)
 _ALLOWED_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
@@ -229,9 +230,46 @@ class AppHandler(BaseHTTPRequestHandler):
 
     # -------------------- HTTP Dispatch --------------------
 
+    def _normalize_api_path(self, raw_path: str) -> str:
+        if raw_path.startswith("/api/") and len(raw_path) > 5:
+            return raw_path.rstrip("/")
+        return raw_path
+
+    def _is_allowed_local_origin(self, origin: str) -> bool:
+        if not origin or origin.lower() == "null":
+            return False
+        op = urllib.parse.urlparse(origin)
+        ohost = (op.hostname or "").lower()
+        return ohost in _ALLOWED_LOCAL_HOSTS and (not op.port or op.port == self._server_port())
+
+    def do_OPTIONS(self) -> None:
+        self._headers_sent = False
+        if not self._validate_request_security(is_mutation=False):
+            return
+        self.send_response(204)
+        self.send_header("Allow", "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD")
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin and self._is_allowed_local_origin(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Medya-Token")
+            self.send_header("Vary", "Origin")
+        self.send_header("Content-Length", "0")
+        self._write_security_headers()
+        self.end_headers()
+
+    def do_HEAD(self) -> None:
+        self._headers_sent = False
+        if not self._validate_request_security(is_mutation=False):
+            return
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self._write_security_headers()
+        self.end_headers()
+
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path
+        path = self._normalize_api_path(parsed.path)
         qs = urllib.parse.parse_qs(parsed.query)
         try:
             self._headers_sent = False
@@ -242,6 +280,7 @@ class AppHandler(BaseHTTPRequestHandler):
                     "ok": True,
                     "app": config.APP_NAME,
                     "version": config.APP_VERSION,
+                    "router_rev": ROUTER_REV,
                     "frozen": config.IS_FROZEN,
                     "portable": config.IS_PORTABLE,
                     "android": config.IS_ANDROID,
@@ -409,6 +448,8 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.send_json(plugins.get_active_frontend_bundle())
             elif path.startswith("/api/plugins/"):
                 self._handle_plugin_get(path, qs)
+            elif path.startswith("/api/"):
+                self.send_json({"error": "Uç nokta bulunamadı."}, status=404)
             else:
                 self.handle_static(path)
         except ValueError as exc:
@@ -423,7 +464,7 @@ class AppHandler(BaseHTTPRequestHandler):
             self._safe_send_error_json({"error": f"Sunucu hatası: {exc}"}, status=500)
 
     def do_POST(self) -> None:
-        path = urllib.parse.urlparse(self.path).path
+        path = self._normalize_api_path(urllib.parse.urlparse(self.path).path)
         if app_logger.is_http_request_logging_enabled() and not path.startswith("/api/logs"):
             app_logger.debug("http", f"POST {path}")
         try:
@@ -752,7 +793,7 @@ class AppHandler(BaseHTTPRequestHandler):
             self._safe_send_error_json({"error": f"Sunucu hatası: {exc}"}, status=500)
 
     def do_PUT(self) -> None:
-        path = urllib.parse.urlparse(self.path).path
+        path = self._normalize_api_path(urllib.parse.urlparse(self.path).path)
         try:
             if not self._validate_request_security(is_mutation=True):
                 return
@@ -845,7 +886,7 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_json({"error": f"Sunucu hatası: {exc}"}, status=500)
 
     def do_PATCH(self) -> None:
-        path = urllib.parse.urlparse(self.path).path
+        path = self._normalize_api_path(urllib.parse.urlparse(self.path).path)
         try:
             if not self._validate_request_security(is_mutation=True):
                 return
@@ -870,7 +911,7 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path
+        path = self._normalize_api_path(parsed.path)
         qs = urllib.parse.parse_qs(parsed.query)
         try:
             if not self._validate_request_security(is_mutation=True):

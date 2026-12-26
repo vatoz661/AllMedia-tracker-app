@@ -2239,8 +2239,14 @@ async function loadHltbSyncStatus() {
   try {
     const res = await api("/api/sync/hltb/status");
     renderHltbSyncStatus(res);
-  } catch {
-    // ignore
+  } catch (err) {
+    const msg = String(err?.message || "");
+    if (msg.includes("Bulunamadı") || msg.includes("Uç nokta") || msg.includes("404") || msg.includes("501")) {
+      showHltbResult(
+        "⚠️ Arka planda eski sunucu sürümü çalışıyor. Ayarlar → Tarayıcı & Uygulama → 'Uygulamayı Kapat' dedikten sonra uygulamayı yeniden başlat.",
+        false
+      );
+    }
   }
 }
 

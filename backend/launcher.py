@@ -56,7 +56,30 @@ def is_app_already_running(host: str, port: int) -> bool:
         with urllib.request.urlopen(f"http://{host}:{port}/api/health", timeout=0.8) as resp:
             if resp.status == 200:
                 data = json.loads(resp.read().decode("utf-8", errors="replace"))
-                return bool(data.get("ok") and data.get("app") == config.APP_NAME)
+                if not (data.get("ok") and data.get("app") == config.APP_NAME):
+                    return False
+                from .router import ROUTER_REV
+                running_rev = int(data.get("router_rev") or 0)
+                if running_rev < ROUTER_REV:
+                    # Eski arka plan sunucusu çalışıyor -> kapatıp güncel kodla yeniden başlat
+                    try:
+                        req = urllib.request.Request(
+                            f"http://{host}:{port}/api/shutdown",
+                            data=b"{}",
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        urllib.request.urlopen(req, timeout=1.2).read()
+                        for _ in range(15):
+                            time.sleep(0.15)
+                            try:
+                                urllib.request.urlopen(f"http://{host}:{port}/api/health", timeout=0.3)
+                            except Exception:
+                                break
+                        return False
+                    except Exception:
+                        pass
+                return True
     except Exception:
         return False
     return False
