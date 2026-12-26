@@ -3955,6 +3955,16 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
             stat = json.loads(raw_stat)
             self.assertEqual(stat["settings"]["username"], "TestGamer")
             self.assertGreaterEqual(stat["stats"]["linked_games"], 5)
+
+            # Verify trailing slash normalization + OPTIONS / HEAD (zero HTTP 501!) + router_rev in /api/health
+            st_ts, _, _ = self.req("GET", "/api/sync/hltb/status/")
+            self.assertEqual(st_ts, 200)
+            st_opt, _, _ = self.req("OPTIONS", "/api/sync/hltb/status")
+            self.assertEqual(st_opt, 204)
+            st_head, _, _ = self.req("HEAD", "/api/health")
+            self.assertEqual(st_head, 200)
+            _, _, h_raw = self.req("GET", "/api/health")
+            self.assertGreaterEqual(int(json.loads(h_raw).get("router_rev") or 0), 252)
         finally:
             hltb_svc.HLTB_BASE = orig_base
             with hltb_svc._CACHE_LOCK:
