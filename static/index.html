@@ -689,6 +689,14 @@
               </span>
               <span class="snav-dot" id="navDotMal" title="MAL bağlantı durumu"></span>
             </button>
+            <button type="button" class="settings-nav-btn" data-settings-tab="hltb">
+              <span class="snav-icon">⏱️</span>
+              <span class="snav-text">
+                <strong>HowLongToBeat</strong>
+                <small>Oyun listesi, süreler &amp; CSV</small>
+              </span>
+              <span class="snav-badge snav-badge-ok" id="navBadgeHltb" style="display:none">0</span>
+            </button>
             <button type="button" class="settings-nav-btn" data-settings-tab="plugins">
               <span class="snav-icon">🧩</span>
               <span class="snav-text">
@@ -1003,6 +1011,82 @@
                 </div>
 
                 <div class="mal-result-banner" id="malResultBanner" style="display:none"></div>
+              </div>
+            </div>
+
+            <!-- PANE 1.2: HOWLONGTOBEAT (GAMES SYNC, CSV/JSON & BENCHMARKS) -->
+            <div class="settings-pane" id="settings-pane-hltb" data-settings-pane="hltb">
+              <div class="settings-pane-head">
+                <div>
+                  <h2>⏱️ HowLongToBeat Senkronizasyon &amp; Aktarım</h2>
+                  <p class="panel-sub">Yalnızca <strong>Oyunlar</strong> kategorisini eşitler; yerel özel inceleme alt puanların, boss notların ve müziklerin daima korunur</p>
+                </div>
+                <div class="mal-meta-pill" id="hltbStatusBadge">Hazır</div>
+              </div>
+
+              <div class="settings-stack">
+                <div class="settings-grid-2">
+                  <!-- Channel A: Public Username Pull & Bulk Benchmarks -->
+                  <div class="panel settings-card">
+                    <h3>🎮 1. Kullanıcı Adı ile Hızlı Çekim</h3>
+                    <p class="panel-sub" style="margin-bottom:10px">Herkese açık HLTB profilinden <em>Playing, Completed, Backlog, Replays, Retired</em> oyunlarını şifresiz çek.</p>
+
+                    <div class="form-group">
+                      <label for="hltbUsername">HLTB Kullanıcı Adı (veya Profil Linki)</label>
+                      <input type="text" id="hltbUsername" class="text-input text-sm" placeholder="Örn: OyuncuAdi veya https://howlongtobeat.com/user/..." maxlength="120" />
+                    </div>
+
+                    <div class="form-group" style="margin-top:8px">
+                      <label for="hltbConflictMode">Mevcut Oyunlarla Çakışma Kuralı</label>
+                      <select id="hltbConflictMode" class="select-input text-sm">
+                        <option value="fill_missing">Eksikleri Tamamla (Önerilen — yerel puan &amp; notu koru)</option>
+                        <option value="update_from_hltb">HLTB'den Güncelle (durum, saat &amp; puanı HLTB'den al)</option>
+                      </select>
+                    </div>
+
+                    <div style="margin-top:8px">
+                      <label class="w-inline-check">
+                        <input type="checkbox" id="hltbAutoStart" />
+                        <span>🔄 Açılışta HLTB profilini otomatik kontrol et</span>
+                      </label>
+                    </div>
+
+                    <div class="settings-actions" style="margin-top:12px">
+                      <button type="button" class="btn-primary btn-sm" id="btnHltbPullUsername">🔄 HLTB'den Çek</button>
+                      <button type="button" class="btn-secondary btn-sm" id="btnSaveHltbSettings">💾 Kaydet</button>
+                    </div>
+
+                    <div class="settings-status-strip" id="hltbStatsStrip" style="margin-top:10px">Oyun istatistikleri yükleniyor...</div>
+                    <div class="settings-actions" style="margin-top:8px">
+                      <button type="button" class="btn-secondary btn-xs" id="btnHltbFillBenchmarks">⏱️ Eksik Oyun Sürelerini Doldur</button>
+                    </div>
+                  </div>
+
+                  <!-- Channel B & C: Unbreakable CSV / JSON Import + HLTB CSV Export -->
+                  <div class="panel settings-card">
+                    <h3>📄 2. Kırılmaz CSV / JSON Aktarım (Çevrimdışı)</h3>
+                    <p class="panel-sub" style="margin-bottom:10px">Profilin gizliyse veya Cloudflare engel koyarsa HLTB <strong>User Options → Export</strong> <code>.csv</code> ya da <code>.json</code> dosyasını %100 garantili aktar.</p>
+
+                    <div class="settings-actions" style="margin-top:0">
+                      <label class="btn-primary btn-sm file-btn">
+                        📂 .csv / .json Dosyası Yükle
+                        <input type="file" id="inputHltbFile" accept=".csv,.json,.txt" hidden />
+                      </label>
+                      <button type="button" class="btn-secondary btn-sm" id="btnHltbExportCsv">⬇️ Oyunları HLTB CSV İndir</button>
+                      <button type="button" class="btn-ghost btn-xs" id="btnOpenHltbExportPage">HLTB Profil / Export ↗</button>
+                    </div>
+
+                    <div class="form-group" style="margin-top:12px">
+                      <label for="hltbJsonPaste">Veya Tarayıcıdan HLTB JSON Yapıştır (Özel Profil Yedeği)</label>
+                      <textarea id="hltbJsonPaste" class="textarea-input text-sm" rows="3" placeholder='{"data":{"gamesList":[...]}} veya [...] formatında JSON yapıştır...'></textarea>
+                    </div>
+                    <div class="settings-actions" style="margin-top:8px">
+                      <button type="button" class="btn-secondary btn-xs" id="btnHltbImportJson">📥 Yapıştırılan JSON'u Aktar</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="mal-result-banner" id="hltbSyncResult" style="display:none"></div>
               </div>
             </div>
 

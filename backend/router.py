@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from . import browsers, config, db, logger as app_logger, media_utils
-from .services import backup, calendar, cloud_backup, device_sync, dramas as dramas_svc, episodes, hltb as hltb_svc, mal_sync, plugins, search, updater
+from .services import backup, calendar, cloud_backup, device_sync, dramas as dramas_svc, episodes, hltb as hltb_svc, hltb_sync, mal_sync, plugins, search, updater
 
 SERVER_REF: dict[str, Any] = {"httpd": None}
 SESSION_CSRF_TOKEN: str = secrets.token_urlsafe(24)
@@ -292,6 +292,23 @@ class AppHandler(BaseHTTPRequestHandler):
                 except ValueError:
                     t_sec = 1.2
                 self.send_json({"ok": True, "peers": device_sync.discover_lan_peers(timeout=t_sec)})
+            elif path == "/api/sync/hltb/status":
+                self.send_json(hltb_sync.get_hltb_sync_status())
+            elif path == "/api/sync/hltb/export-csv":
+                res = hltb_sync.build_hltb_export_csv()
+                as_json = (qs.get("format", [""])[0] or "").strip().lower() == "json"
+                if as_json:
+                    self.send_json(res)
+                else:
+                    self.send_bytes(
+                        res["csv"].encode("utf-8"),
+                        "text/csv; charset=utf-8",
+                        status=200,
+                        extra_headers={
+                            "Content-Disposition": f'attachment; filename="{res["filename"]}"',
+                            "X-Exported-Count": str(res["exported_count"]),
+                        },
+                    )
             elif path == "/api/sync/mal/export-xml":
                 mtype = (qs.get("type", ["anime"])[0] or "anime").strip().lower()
                 as_json = (qs.get("format", [""])[0] or "").strip().lower() == "json"
@@ -641,6 +658,37 @@ class AppHandler(BaseHTTPRequestHandler):
                         sync_media=bool(body.get("sync_media", True)),
                     )
                 )
+            elif path == "/api/sync/hltb/pull":
+                body = self.read_json_body()
+                self.send_json(
+                    hltb_sync.sync_from_hltb_username(
+                        username=str(body.get("username") or ""),
+                        conflict_mode=str(body.get("conflict_mode") or ""),
+                    )
+                )
+            elif path == "/api/sync/hltb/import-csv":
+                body = self.read_json_body()
+                self.send_json(
+                    hltb_sync.sync_from_hltb_csv(
+                        str(body.get("csv_text") or ""),
+                        conflict_mode=str(body.get("conflict_mode") or ""),
+                    )
+                )
+            elif path == "/api/sync/hltb/import-json":
+                body = self.read_json_body()
+                self.send_json(
+                    hltb_sync.sync_from_hltb_json(
+                        body.get("json_data") if body.get("json_data") is not None else str(body.get("json_text") or ""),
+                        conflict_mode=str(body.get("conflict_mode") or ""),
+                    )
+                )
+            elif path == "/api/sync/hltb/fill-benchmarks":
+                body = self.read_json_body()
+                try:
+                    lim = int(body.get("limit", 15))
+                except (TypeError, ValueError):
+                    lim = 15
+                self.send_json(hltb_svc.fill_missing_hltb_benchmarks(limit=lim))
             elif path == "/api/backup/cloud/auto-run":
                 self.send_json(cloud_backup.maybe_run_auto_cloud_backup())
             elif path == "/api/backup/cloud/gdrive/start":
@@ -765,6 +813,10 @@ class AppHandler(BaseHTTPRequestHandler):
                 body = self.read_json_body()
                 saved = mal_sync.save_mal_api_settings(body.get("settings", body))
                 self.send_json({"ok": True, "api": mal_sync.mask_mal_api_settings_for_ui(saved, server_port=self._server_port())})
+            elif path == "/api/sync/hltb/settings":
+                body = self.read_json_body()
+                saved = hltb_sync.save_hltb_sync_settings(body.get("settings", body))
+                self.send_json({"ok": True, "settings": saved, **hltb_sync.get_hltb_sync_status()})
             elif path.startswith("/api/gifs/"):
                 self.handle_update_gif(self._parse_id(path, "/api/gifs/"), self.read_json_body(), partial=False)
             elif path.startswith("/api/dramas/"):

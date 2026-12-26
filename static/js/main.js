@@ -15,7 +15,7 @@ import { loadDramas, renderDramasView, openDramaDetail, closeDramaModal, closeDr
 import { loadAndRenderTierList, pauseTierPoolRecycler, hideQuickTierPopover, bindTierListEvents } from "./tierlist.js";
 import { loadAndRenderAwards, closeAwardModal, bindAwardsEvents } from "./awards.js";
 import { loadAndRenderCalendar, closeCalendarEventModal, bindCalendarEvents } from "./calendar.js";
-import { loadAppPreferences, loadDeviceSyncStatus, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget, bindSettingsEvents } from "./settings.js";
+import { loadAppPreferences, loadDeviceSyncStatus, loadHltbSyncStatus, runHltbAutoSyncIfEnabled, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget, bindSettingsEvents } from "./settings.js";
 import { applyLanguageToDom } from "./i18n.js";
 import { initPluginsRuntime, loadPluginsManager, bindPluginEvents, closeThemeBuilderModal, closePluginConfigModal, closePluginReportModal, closePluginTrustModal } from "./plugins.js";
 import { debounce } from "./recycler.js";
@@ -254,6 +254,7 @@ function renderCurrentView() {
     loadAppPreferences();
     renderSearchEnginesSettings();
     loadMalSyncStatus();
+    loadHltbSyncStatus();
     loadPluginsManager();
     loadEpisodeSettings();
     loadCoverSettingsAndAudit();
@@ -610,6 +611,7 @@ async function init() {
     }
     // Optional non-blocking MAL auto-sync, opt-in cloud auto-backup & silent GitHub update check
     runMalAutoSyncIfEnabled();
+    runHltbAutoSyncIfEnabled();
     runAutoCloudBackupIfEnabled();
     setTimeout(() => checkForUpdatesUi({ force: false, silent: true }), 1400);
   } catch (err) {
