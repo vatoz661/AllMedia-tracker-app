@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import ast
+import hashlib
 import importlib.util
 import io
 import json
@@ -31,7 +33,65 @@ VALID_HOOK_EVENTS = {
 ALLOWED_ASSET_EXTS = {
     ".js", ".css", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".woff", ".woff2", ".json",
 }
-RESERVED_IDS = {"_storage", "bundle", "reload", "install", "create-cosmetic"}
+ALLOWED_COSMETIC_ZIP_EXTS = {
+    ".json", ".css", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".woff", ".woff2", ".txt", ".md",
+}
+ALLOWED_PYTHON_ZIP_EXTS = ALLOWED_COSMETIC_ZIP_EXTS | {".py", ".js"}
+FORBIDDEN_ZIP_EXTS = {
+    ".exe", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".dll", ".pyd", ".so", ".dylib",
+    ".msi", ".scr", ".lnk", ".com", ".jar", ".sh", ".apk", ".pif", ".hta", ".reg",
+}
+RESERVED_IDS = {"_storage", "bundle", "reload", "install", "create-cosmetic", "security"}
+
+# Python AST static security scanner rules
+_HIGH_RISK_IMPORTS = {
+    "subprocess": "Sistem komutu / harici program çalıştırabilir",
+    "ctypes": "Doğrudan bellek ve Windows/C API çağrıları yapabilir",
+    "winreg": "Windows Kayıt Defteri'ni (Registry) okuyabilir veya değiştirebilir",
+    "pty": "Etkileşimli sistem kabuğu (shell) açabilir",
+    "importlib": "Dinamik olarak kısıtlı modül yükleyebilir",
+}
+_HIGH_RISK_CALLS = {
+    "eval": "Dinamik Python kodu çalıştırır (eval)",
+    "exec": "Dinamik Python kodu çalıştırır (exec)",
+    "compile": "Dinamik kod derler (compile)",
+    "__import__": "Dinamik modül yükler (__import__)",
+    "os.system": "İşletim sistemi kabuk komutu çalıştırır (os.system)",
+    "os.popen": "İşletim sistemi komutu çalıştırıp çıktısını okur (os.popen)",
+    "os.startfile": "Windows'ta harici dosya/program başlatır (os.startfile)",
+    "os.execv": "Süreç değiştirir (os.execv)",
+    "os.execl": "Süreç değiştirir (os.execl)",
+    "os.spawnl": "Harici süreç başlatır (os.spawnl)",
+    "os.spawnv": "Harici süreç başlatır (os.spawnv)",
+    "shutil.rmtree": "Klasör ağaçlarını kalıcı olarak silebilir (shutil.rmtree)",
+    "subprocess.run": "Harici sistem komutu çalıştırır (subprocess.run)",
+    "subprocess.Popen": "Arka planda harici süreç başlatır (subprocess.Popen)",
+    "subprocess.call": "Harici sistem komutu çalıştırır (subprocess.call)",
+    "subprocess.check_output": "Harici sistem komutu çalıştırır (subprocess.check_output)",
+}
+_MEDIUM_RISK_IMPORTS = {
+    "urllib": "İnternet / ağ istekleri gönderebilir (urllib)",
+    "http": "HTTP ağ bağlantısı kurabilir (http)",
+    "socket": "Düşük seviye ağ soketi açabilir (socket)",
+    "requests": "İnternet / ağ istekleri gönderebilir (requests)",
+    "ftplib": "FTP bağlantısı kurabilir",
+    "smtplib": "E-posta gönderebilir (SMTP)",
+    "sqlite3": "Doğrudan SQLite veritabanına erişebilir",
+    "webbrowser": "Harici tarayıcı penceresi açabilir",
+}
+_MEDIUM_RISK_CALLS = {
+    "open": "Diskteki dosyalara okuma/yazma yapabilir (open)",
+    "os.remove": "Diskten dosya silebilir (os.remove)",
+    "os.unlink": "Diskten dosya silebilir (os.unlink)",
+    "os.environ": "Ortam değişkenlerine erişebilir",
+}
+_JS_RISK_PATTERNS: list[tuple[str, str, str]] = [
+    (r"\beval\s*\(", "high", "JavaScript eval() ile dinamik kod çalıştırıyor"),
+    (r"\bnew\s+Function\s*\(", "high", "JavaScript Function constructor ile dinamik kod çalıştırıyor"),
+    (r"/api/plugins/(install|security|[^/]+/toggle)", "high", "Eklenti yönetim/kurulum API'sine erişiyor"),
+    (r"fetch\s*\(\s*['\"]https?://", "medium", "Harici bir sunucuya ağ isteği gönderiyor"),
+    (r"XMLHttpRequest", "medium", "Harici ağ isteği (XMLHttpRequest) kullanıyor"),
+]
 
 _PLUGIN_LOCK = threading.RLock()
 
@@ -142,9 +202,198 @@ class PluginContext:
         return [db.row_to_dict(r) for r in rows]
 
 
+# -------------------- Security Helpers (Path, CSS, Hash, AST Scanner) --------------------
+
+def _is_within_dir(target: Path, base_dir: Path) -> bool:
+    """Path traversal ve kardeş klasör önek çakışmasını (foo vs foo_evil) kesin olarak engeller."""
+    try:
+        return target.resolve().is_relative_to(base_dir.resolve())
+    except Exception:
+        return False
+
+
+def _sanitize_css_block(raw_css: str) -> str:
+    """
+    Kozmetik CSS bloklarını dış kaynak sızıntısına ve script enjeksiyonuna karşı temizler:
+      - </style, @import, expression(), javascript: kaldırılır
+      - Harici http(s):// veya // url(...) çağrıları engellenir (yerel /api/plugins/ ve güvenli data:image kalır)
+    """
+    text = str(raw_css or "").strip()[:60000]
+    if not text:
+        return ""
+    text = re.sub(r"</\s*style", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"@import\b[^;]*;?", "/* blocked @import */", text, flags=re.IGNORECASE)
+    text = re.sub(r"expression\s*\(", "/* blocked */(", text, flags=re.IGNORECASE)
+    text = re.sub(r"javascript\s*:", "blocked:", text, flags=re.IGNORECASE)
+
+    def _filter_url(m: re.Match[str]) -> str:
+        inner = m.group(1).strip().strip("'\"").strip()
+        low = inner.lower()
+        if low.startswith(("http://", "https://", "//")):
+            return "url(/* blocked-external */)"
+        if low.startswith("data:image/svg") and ("<script" in low or "onload" in low or "javascript:" in low):
+            return "url(/* blocked-svg-script */)"
+        return m.group(0)
+
+    text = re.sub(r"url\s*\(([^)]{1,600})\)", _filter_url, text, flags=re.IGNORECASE)
+    return text
+
+
+def compute_plugin_code_hash(meta: dict[str, Any]) -> str:
+    """Eklentinin çalıştırılabilir dosyalarının (plugin.json, .py, .js) deterministik SHA-256 parmak izini üretir."""
+    h = hashlib.sha256()
+    if meta.get("is_single_file"):
+        mp = Path(meta["manifest_path"])
+        if mp.is_file():
+            h.update(b"manifest:")
+            h.update(mp.read_bytes())
+        return h.hexdigest()
+
+    pdir = Path(meta["plugin_dir"]).resolve()
+    if not pdir.is_dir():
+        return ""
+    code_files: list[Path] = []
+    for p in sorted(pdir.rglob("*"), key=lambda x: x.relative_to(pdir).as_posix().lower()):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(pdir).as_posix()
+        if "__pycache__" in p.parts:
+            continue
+        if rel == "plugin.json" or p.suffix.lower() in (".py", ".js"):
+            code_files.append(p)
+    for fp in code_files:
+        rel = fp.relative_to(pdir).as_posix()
+        h.update(rel.encode("utf-8"))
+        h.update(b"\x00")
+        h.update(fp.read_bytes())
+        h.update(b"\x00")
+    return h.hexdigest()
+
+
+def _attr_chain(node: ast.AST) -> str:
+    parts: list[str] = []
+    cur: ast.AST | None = node
+    while isinstance(cur, ast.Attribute):
+        parts.append(cur.attr)
+        cur = cur.value
+    if isinstance(cur, ast.Name):
+        parts.append(cur.id)
+    parts.reverse()
+    return ".".join(parts)
+
+
+def scan_plugin_security(meta: dict[str, Any], include_code: bool = False) -> dict[str, Any]:
+    """
+    Python (ve isteğe bağlı ui.js) eklentileri için statik AST güvenlik analizi ve SHA-256 raporu üretir.
+    Kozmetik eklentiler için düşük risk / salt-görsel raporu döndürür.
+    """
+    code_hash = compute_plugin_code_hash(meta)
+    ptype = meta.get("type", "cosmetic")
+    if ptype != "python":
+        return {
+            "risk_level": "safe",
+            "code_hash": code_hash,
+            "findings": [],
+            "files": [Path(meta["manifest_path"]).name],
+            "code_previews": {},
+            "summary": "Sadece görsel tema/stil verisi içerir; Python veya JavaScript kodu çalıştırmaz.",
+        }
+
+    pdir = Path(meta["plugin_dir"]).resolve()
+    findings: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str, int]] = set()
+    files_list: list[str] = []
+    code_previews: dict[str, str] = {}
+
+    def _add(level: str, symbol: str, reason: str, rel_file: str, line: int = 0) -> None:
+        k = (rel_file, symbol, line)
+        if k in seen_keys:
+            return
+        seen_keys.add(k)
+        findings.append({"level": level, "symbol": symbol, "reason": reason, "file": rel_file, "line": line})
+
+    if pdir.is_dir():
+        for fp in sorted(pdir.rglob("*"), key=lambda x: x.relative_to(pdir).as_posix().lower()):
+            if not fp.is_file() or "__pycache__" in fp.parts:
+                continue
+            rel = fp.relative_to(pdir).as_posix()
+            files_list.append(rel)
+            ext = fp.suffix.lower()
+
+            if ext in FORBIDDEN_ZIP_EXTS:
+                _add("high", ext, f"Yasaklı ikili/çalıştırılabilir dosya tespit edildi: {rel}", rel, 0)
+                continue
+
+            if ext == ".py":
+                src = fp.read_text(encoding="utf-8", errors="replace")
+                if include_code:
+                    code_previews[rel] = src[:16000]
+                try:
+                    tree = ast.parse(src, filename=rel)
+                except SyntaxError as exc:
+                    _add("high", "SyntaxError", f"Python sözdizimi hatası (incelenemiyor): {exc.msg}", rel, int(exc.lineno or 0))
+                    continue
+
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        for alias in node.names:
+                            top = alias.name.split(".")[0]
+                            if top in _HIGH_RISK_IMPORTS:
+                                _add("high", f"import {alias.name}", _HIGH_RISK_IMPORTS[top], rel, getattr(node, "lineno", 0))
+                            elif top in _MEDIUM_RISK_IMPORTS:
+                                _add("medium", f"import {alias.name}", _MEDIUM_RISK_IMPORTS[top], rel, getattr(node, "lineno", 0))
+                    elif isinstance(node, ast.ImportFrom):
+                        mod_root = (node.module or "").split(".")[0]
+                        if mod_root in _HIGH_RISK_IMPORTS:
+                            _add("high", f"from {node.module}", _HIGH_RISK_IMPORTS[mod_root], rel, getattr(node, "lineno", 0))
+                        elif mod_root in _MEDIUM_RISK_IMPORTS:
+                            _add("medium", f"from {node.module}", _MEDIUM_RISK_IMPORTS[mod_root], rel, getattr(node, "lineno", 0))
+                    elif isinstance(node, ast.Call):
+                        chain = _attr_chain(node.func)
+                        if chain in _HIGH_RISK_CALLS:
+                            _add("high", chain, _HIGH_RISK_CALLS[chain], rel, getattr(node, "lineno", 0))
+                        elif chain in _MEDIUM_RISK_CALLS:
+                            _add("medium", chain, _MEDIUM_RISK_CALLS[chain], rel, getattr(node, "lineno", 0))
+                        elif chain.endswith((".write_text", ".write_bytes", ".unlink", ".rmdir")):
+                            _add("medium", chain, "Diskte dosya yazma/silme işlemi yapıyor", rel, getattr(node, "lineno", 0))
+                    elif isinstance(node, ast.Attribute):
+                        chain = _attr_chain(node)
+                        if chain == "os.environ":
+                            _add("medium", "os.environ", _MEDIUM_RISK_CALLS["os.environ"], rel, getattr(node, "lineno", 0))
+
+            elif ext == ".js":
+                src = fp.read_text(encoding="utf-8", errors="replace")
+                if include_code:
+                    code_previews[rel] = src[:12000]
+                for pat, lvl, desc in _JS_RISK_PATTERNS:
+                    for m in re.finditer(pat, src):
+                        line_no = src[: m.start()].count("\n") + 1
+                        _add(lvl, m.group(0).strip()[:40], desc, rel, line_no)
+
+    findings.sort(key=lambda f: (0 if f["level"] == "high" else (1 if f["level"] == "medium" else 2), f["file"], f["line"]))
+    if any(f["level"] == "high" for f in findings):
+        risk_level = "high"
+        summary = "Yüksek riskli sistem/komut API çağrıları tespit edildi. Yalnızca kaynağını bizzat bildiğin ve güvendiğin eklentileri aç!"
+    elif any(f["level"] == "medium" for f in findings):
+        risk_level = "medium"
+        summary = "Dosya veya ağ erişimi kullanan Python kodu içeriyor. Etkinleştirmeden önce kod önizlemesini incele."
+    else:
+        risk_level = "low"
+        summary = "Şüpheli sistem veya ağ çağrısı tespit edilmedi (standart eklenti SDK kullanımı). Yine de yalnızca güvendiğin kaynaklardan yükle."
+
+    return {
+        "risk_level": risk_level,
+        "code_hash": code_hash,
+        "findings": findings[:40],
+        "files": files_list[:60],
+        "code_previews": code_previews,
+        "summary": summary,
+    }
+
+
 # -------------------- State & Config Persistence --------------------
 
-def load_plugins_state() -> dict[str, list[str]]:
+def load_plugins_state() -> dict[str, Any]:
     with db.DB_LOCK:
         conn = db.get_db()
         try:
@@ -152,20 +401,40 @@ def load_plugins_state() -> dict[str, list[str]]:
         finally:
             conn.close()
     if not row:
-        return {"enabled": [], "trusted_python": []}
+        return {"enabled": [], "trusted_python": [], "trusted_hashes": {}, "safe_mode": False}
     try:
         raw = json.loads(row["value_json"])
         enabled = [str(x).strip() for x in (raw.get("enabled") or []) if isinstance(x, str) and x.strip()]
         trusted = [str(x).strip() for x in (raw.get("trusted_python") or []) if isinstance(x, str) and x.strip()]
-        return {"enabled": list(dict.fromkeys(enabled)), "trusted_python": list(dict.fromkeys(trusted))}
+        raw_hashes = raw.get("trusted_hashes") if isinstance(raw.get("trusted_hashes"), dict) else {}
+        trusted_hashes = {
+            str(k).strip(): str(v).strip()
+            for k, v in raw_hashes.items()
+            if isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip()
+        }
+        return {
+            "enabled": list(dict.fromkeys(enabled)),
+            "trusted_python": list(dict.fromkeys(trusted)),
+            "trusted_hashes": trusted_hashes,
+            "safe_mode": bool(raw.get("safe_mode", False)),
+        }
     except Exception:
-        return {"enabled": [], "trusted_python": []}
+        return {"enabled": [], "trusted_python": [], "trusted_hashes": {}, "safe_mode": False}
 
 
-def save_plugins_state(state_obj: dict[str, list[str]]) -> dict[str, list[str]]:
+def save_plugins_state(state_obj: dict[str, Any]) -> dict[str, Any]:
+    prev = load_plugins_state()
+    raw_hashes = state_obj.get("trusted_hashes") if "trusted_hashes" in state_obj else prev.get("trusted_hashes", {})
+    clean_hashes = {
+        str(k).strip(): str(v).strip()
+        for k, v in (raw_hashes.items() if isinstance(raw_hashes, dict) else [])
+        if str(k).strip() and str(v).strip()
+    }
     clean = {
         "enabled": list(dict.fromkeys(str(x).strip() for x in (state_obj.get("enabled") or []) if str(x).strip())),
         "trusted_python": list(dict.fromkeys(str(x).strip() for x in (state_obj.get("trusted_python") or []) if str(x).strip())),
+        "trusted_hashes": clean_hashes,
+        "safe_mode": bool(state_obj.get("safe_mode", prev.get("safe_mode", False))),
     }
     ts = db.now_iso()
     with db.DB_LOCK:
@@ -185,6 +454,27 @@ def save_plugins_state(state_obj: dict[str, list[str]]) -> dict[str, list[str]]:
         finally:
             conn.close()
     return clean
+
+
+def _is_python_plugin_trusted(meta: dict[str, Any], st: dict[str, Any]) -> tuple[bool, bool]:
+    """
+    Returns (is_trusted, tampered):
+      - is_trusted=True only if pid is in trusted_python AND its SHA-256 code hash matches pinned hash.
+      - tampered=True if pid was previously trusted with a DIFFERENT hash (code changed after approval!).
+    """
+    pid = meta["id"]
+    if pid not in set(st.get("trusted_python") or []):
+        return False, False
+    pinned = (st.get("trusted_hashes") or {}).get(pid, "")
+    cur_hash = compute_plugin_code_hash(meta)
+    if pinned and cur_hash != pinned:
+        return False, True
+    # Legacy upgrade: if trusted before hash pinning existed, pin hash on builtin or require re-trust on user
+    if not pinned:
+        if meta.get("source") == "builtin":
+            return True, False
+        return False, True
+    return True, False
 
 
 def load_plugin_config(plugin_id: str) -> dict[str, Any]:
@@ -259,7 +549,7 @@ def _sanitize_cosmetic_payload(raw_manifest: dict[str, Any], plugin_id: str, plu
             wallpaper_url = wp_raw
         elif not wp_raw.startswith(("/", "\\")) and ".." not in wp_raw:
             candidate = (plugin_dir / wp_raw).resolve()
-            if str(candidate).startswith(str(plugin_dir.resolve())) and candidate.is_file():
+            if _is_within_dir(candidate, plugin_dir) and candidate.is_file():
                 wallpaper_url = f"/api/plugins/{plugin_id}/assets/{wp_raw.replace(chr(92), '/')}"
 
     try:
@@ -320,7 +610,7 @@ def _sanitize_cosmetic_payload(raw_manifest: dict[str, Any], plugin_id: str, plu
             search_engines[ck] = clean_list
 
     raw_css = str(raw_manifest.get("custom_css") or "").strip()[:60000]
-    safe_css = re.sub(r"</\s*style", "", raw_css, flags=re.IGNORECASE)
+    safe_css = _sanitize_css_block(raw_css)
 
     preview_colors = []
     if isinstance(raw_manifest.get("preview_colors"), list):
@@ -378,16 +668,17 @@ def _parse_manifest_file(manifest_path: Path, source: str, is_single_file: bool)
     if not is_single_file:
         if ptype == "python":
             ep = str(raw.get("entry") or "main.py").strip()
-            if ep and ".." not in ep and (plugin_dir / ep).is_file():
+            if ep and ".." not in ep and _is_within_dir(plugin_dir / ep, plugin_dir) and (plugin_dir / ep).is_file():
                 entry_py = ep
-        fe = str(raw.get("frontend_entry") or "").strip()
-        if fe and ".." not in fe and (plugin_dir / fe).is_file():
-            ui_js = fe
-        elif (plugin_dir / "ui.js").is_file():
-            ui_js = "ui.js"
+            # SECURITY: Only Python plugins may attach executable frontend ui.js scripts (cosmetic themes NEVER run JS!)
+            fe = str(raw.get("frontend_entry") or "").strip()
+            if fe and ".." not in fe and fe.lower().endswith(".js") and _is_within_dir(plugin_dir / fe, plugin_dir) and (plugin_dir / fe).is_file():
+                ui_js = fe
+            elif (plugin_dir / "ui.js").is_file():
+                ui_js = "ui.js"
 
         sc = str(raw.get("style") or "").strip()
-        if sc and ".." not in sc and (plugin_dir / sc).is_file():
+        if sc and ".." not in sc and sc.lower().endswith(".css") and _is_within_dir(plugin_dir / sc, plugin_dir) and (plugin_dir / sc).is_file():
             style_css = sc
         elif (plugin_dir / "style.css").is_file():
             style_css = "style.css"
@@ -398,7 +689,7 @@ def _parse_manifest_file(manifest_path: Path, source: str, is_single_file: bool)
             if not cf_str or ".." in cf_str or not cf_str.lower().endswith(".css"):
                 continue
             cand = (plugin_dir / cf_str).resolve()
-            if str(cand).startswith(str(plugin_dir.resolve())) and cand.is_file() and cf_str not in css_files:
+            if _is_within_dir(cand, plugin_dir) and cand.is_file() and cf_str not in css_files:
                 css_files.append(cf_str)
         if style_css and style_css not in css_files:
             css_files.insert(0, style_css)
@@ -502,7 +793,7 @@ def _load_python_plugin_locked(meta: dict[str, Any]) -> bool:
 
     plugin_dir = Path(meta["plugin_dir"])
     entry_path = (plugin_dir / entry_rel).resolve()
-    if not str(entry_path).startswith(str(plugin_dir.resolve())) or not entry_path.is_file():
+    if not _is_within_dir(entry_path, plugin_dir) or not entry_path.is_file():
         _PLUGIN_ERRORS[pid] = f"Geçersiz Python giriş dosyası: {entry_rel}"
         return False
 
@@ -548,16 +839,23 @@ def _load_python_plugin_locked(meta: dict[str, Any]) -> bool:
 
 
 def load_enabled_plugins() -> dict[str, Any]:
-    """Uygulama açılışında veya yenilemede etkin (ve Python için güvenilmiş) eklentileri yükler."""
+    """Uygulama açılışında veya yenilemede etkin (ve SHA-256 doğrulamalı) eklentileri yükler."""
     with _PLUGIN_LOCK:
         discovered = discover_plugins()
         st = load_plugins_state()
         enabled_set = set(st["enabled"])
-        trusted_set = set(st["trusted_python"])
+        safe_mode = bool(st.get("safe_mode"))
+        trusted_hashes = dict(st.get("trusted_hashes") or {})
+        hashes_dirty = False
 
-        # Kaldırılmış veya kapatılmış Python eklentilerini boşalt
+        # Güvenli mod açıksa veya kaldırılmış/kapatılmış/değiştirilmiş Python eklentilerini boşalt
         for loaded_id in list(_LOADED_PY.keys()):
-            if loaded_id not in discovered or loaded_id not in enabled_set or loaded_id not in trusted_set:
+            meta = discovered.get(loaded_id)
+            if safe_mode or not meta or loaded_id not in enabled_set:
+                _unload_python_plugin_locked(loaded_id)
+                continue
+            ok_trust, _ = _is_python_plugin_trusted(meta, st)
+            if not ok_trust:
                 _unload_python_plugin_locked(loaded_id)
 
         loaded_count = 0
@@ -566,11 +864,67 @@ def load_enabled_plugins() -> dict[str, Any]:
                 _PLUGIN_ERRORS.pop(pid, None)
                 continue
             if meta["type"] == "python":
-                if pid not in trusted_set:
+                if safe_mode:
+                    _PLUGIN_ERRORS[pid] = "🔒 Güvenli Mod aktif: Python eklentileri geçici olarak kilitlendi."
                     continue
+                ok_trust, tampered = _is_python_plugin_trusted(meta, st)
+                if not ok_trust:
+                    if tampered:
+                        _PLUGIN_ERRORS[pid] = (
+                            "⚠️ Güvenlik kilidi: Bu eklentinin kod dosyaları son onayından sonra değişmiş! "
+                            "Yeniden inceleyip onaylayana kadar çalıştırılmayacak."
+                        )
+                        app_logger.warning("plugins", f"SHA-256 uyuşmazlığı: {pid} otomatik kilitlendi!")
+                    continue
+                if not trusted_hashes.get(pid):
+                    trusted_hashes[pid] = compute_plugin_code_hash(meta)
+                    hashes_dirty = True
                 if _load_python_plugin_locked(meta):
                     loaded_count += 1
-        return {"ok": True, "discovered": len(discovered), "loaded_python": loaded_count}
+        if hashes_dirty:
+            save_plugins_state({**st, "trusted_hashes": trusted_hashes})
+        return {"ok": True, "discovered": len(discovered), "loaded_python": loaded_count, "safe_mode": safe_mode}
+
+
+def set_plugins_safe_mode(safe_mode: bool) -> dict[str, Any]:
+    """Güvenli Mod: Açıldığında tüm Python eklentilerini anında bellekten boşaltıp kilitler."""
+    flag = bool(safe_mode)
+    with _PLUGIN_LOCK:
+        st = load_plugins_state()
+        save_plugins_state({**st, "safe_mode": flag})
+        load_enabled_plugins()
+        app_logger.info("plugins", f"Eklenti Güvenli Modu: {'AÇIK (Python kilitli)' if flag else 'KAPALI'}")
+        return {"ok": True, "safe_mode": flag, "bundle": get_active_frontend_bundle()}
+
+
+def inspect_plugin_security(plugin_id: str) -> dict[str, Any]:
+    """Bir eklentinin ayrıntılı AST risk raporunu, SHA-256 parmak izini ve kod önizlemesini döndürür."""
+    pid = str(plugin_id or "").strip().lower()
+    with _PLUGIN_LOCK:
+        discovered = discover_plugins()
+        meta = discovered.get(pid)
+        if not meta:
+            raise FileNotFoundError(f"Eklenti bulunamadı: {pid}")
+        st = load_plugins_state()
+        is_trusted, tampered = (True, False) if meta["type"] != "python" else _is_python_plugin_trusted(meta, st)
+        report = scan_plugin_security(meta, include_code=True)
+        return {
+            "ok": True,
+            "plugin": {
+                "id": meta["id"],
+                "name": meta["name"],
+                "version": meta["version"],
+                "author": meta["author"],
+                "type": meta["type"],
+                "source": meta["source"],
+                "enabled": pid in set(st["enabled"]),
+                "trusted": is_trusted,
+                "tampered": tampered,
+                "pinned_hash": (st.get("trusted_hashes") or {}).get(pid, ""),
+            },
+            "safe_mode": bool(st.get("safe_mode")),
+            "security": report,
+        }
 
 
 def unload_all_plugins() -> None:
@@ -666,15 +1020,30 @@ def set_plugin_enabled(plugin_id: str, enabled: bool, trust: bool = False) -> di
         st = load_plugins_state()
         enabled_list = list(st["enabled"])
         trusted_list = list(st["trusted_python"])
+        trusted_hashes = dict(st.get("trusted_hashes") or {})
+        safe_mode = bool(st.get("safe_mode"))
 
         if enabled:
             if meta["type"] == "python":
-                if pid not in trusted_list:
+                if safe_mode:
+                    raise ValueError(
+                        "Güvenli Mod açıkken Python eklentileri etkinleştirilemez. Önce Güvenli Mod'u kapatmalısın."
+                    )
+                ok_trust, tampered = _is_python_plugin_trusted(meta, st)
+                if not ok_trust:
                     if not trust:
+                        if tampered:
+                            raise ValueError(
+                                "Bu Python eklentisinin kod dosyaları son onayından sonra değişmiş! Güvenlik incelemesi yapıp yeniden onaylamalısın."
+                            )
                         raise ValueError(
                             "Python eklentileri bilgisayarında kod çalıştırır. Etkinleştirmek için güvenlik onayını vermelisin."
                         )
-                    trusted_list.append(pid)
+                    if pid not in trusted_list:
+                        trusted_list.append(pid)
+                    trusted_hashes[pid] = compute_plugin_code_hash(meta)
+                elif not trusted_hashes.get(pid):
+                    trusted_hashes[pid] = compute_plugin_code_hash(meta)
             elif meta["type"] == "cosmetic" and (meta.get("cosmetic") or {}).get("exclusive_theme"):
                 # Yeni bir tam renk teması açılınca diğer tam renk temalarını kapat (temiz geçiş!)
                 enabled_list = [
@@ -687,7 +1056,12 @@ def set_plugin_enabled(plugin_id: str, enabled: bool, trust: bool = False) -> di
 
             if pid not in enabled_list:
                 enabled_list.append(pid)
-            save_plugins_state({"enabled": enabled_list, "trusted_python": trusted_list})
+            save_plugins_state({
+                "enabled": enabled_list,
+                "trusted_python": trusted_list,
+                "trusted_hashes": trusted_hashes,
+                "safe_mode": safe_mode,
+            })
 
             if meta["type"] == "python":
                 ok = _load_python_plugin_locked(meta)
@@ -701,7 +1075,12 @@ def set_plugin_enabled(plugin_id: str, enabled: bool, trust: bool = False) -> di
                     }
         else:
             enabled_list = [x for x in enabled_list if x != pid]
-            save_plugins_state({"enabled": enabled_list, "trusted_python": trusted_list})
+            save_plugins_state({
+                "enabled": enabled_list,
+                "trusted_python": trusted_list,
+                "trusted_hashes": trusted_hashes,
+                "safe_mode": safe_mode,
+            })
             _PLUGIN_ERRORS.pop(pid, None)
             if meta["type"] == "python":
                 _unload_python_plugin_locked(pid)
@@ -720,7 +1099,7 @@ def get_active_frontend_bundle() -> dict[str, Any]:
         discovered = discover_plugins()
         st = load_plugins_state()
         enabled_ids = [pid for pid in st["enabled"] if pid in discovered]
-        trusted_set = set(st["trusted_python"])
+        safe_mode = bool(st.get("safe_mode"))
 
         merged_vars: dict[str, str] = {}
         font_family = ""
@@ -738,8 +1117,12 @@ def get_active_frontend_bundle() -> dict[str, Any]:
 
         for pid in enabled_ids:
             meta = discovered[pid]
-            if meta["type"] == "python" and pid not in trusted_set:
-                continue
+            if meta["type"] == "python":
+                if safe_mode or pid not in _LOADED_PY:
+                    continue
+                ok_trust, _ = _is_python_plugin_trusted(meta, st)
+                if not ok_trust:
+                    continue
 
             if meta["type"] == "cosmetic" and meta.get("cosmetic"):
                 c = meta["cosmetic"]
@@ -765,7 +1148,8 @@ def get_active_frontend_bundle() -> dict[str, Any]:
 
             for cf in (meta.get("css_files") or ([meta["style_css"]] if meta.get("style_css") else [])):
                 ui_styles.append({"plugin_id": pid, "file": cf, "url": f"/api/plugins/{pid}/assets/{cf}"})
-            if meta.get("ui_js") and (meta["type"] != "python" or pid in _LOADED_PY):
+            # SECURITY: Only loaded & trusted Python plugins may execute ui.js!
+            if meta["type"] == "python" and meta.get("ui_js") and pid in _LOADED_PY:
                 ui_scripts.append({"plugin_id": pid, "url": f"/api/plugins/{pid}/assets/{meta['ui_js']}"})
 
         return {
@@ -794,12 +1178,14 @@ def list_plugins_payload() -> dict[str, Any]:
         discovered = discover_plugins()
         st = load_plugins_state()
         enabled_set = set(st["enabled"])
-        trusted_set = set(st["trusted_python"])
+        safe_mode = bool(st.get("safe_mode"))
 
         out: list[dict[str, Any]] = []
         for pid, meta in discovered.items():
             rt = _LOADED_PY.get(pid)
             cfg = load_plugin_config(pid) if meta.get("config_schema") else {}
+            is_trusted, tampered = (True, False) if meta["type"] != "python" else _is_python_plugin_trusted(meta, st)
+            sec = scan_plugin_security(meta, include_code=False)
             out.append(
                 {
                     "id": pid,
@@ -811,7 +1197,8 @@ def list_plugins_payload() -> dict[str, Any]:
                     "type": meta["type"],
                     "source": meta["source"],
                     "enabled": pid in enabled_set,
-                    "trusted": (meta["type"] != "python") or (pid in trusted_set),
+                    "trusted": is_trusted,
+                    "tampered": tampered,
                     "loaded": (rt is not None) if meta["type"] == "python" else (pid in enabled_set),
                     "error": _PLUGIN_ERRORS.get(pid, ""),
                     "logs": list(_PLUGIN_LOGS.get(pid, []))[-15:],
@@ -822,12 +1209,20 @@ def list_plugins_payload() -> dict[str, Any]:
                     "config_schema": meta.get("config_schema") or [],
                     "config": cfg,
                     "cosmetic": meta.get("cosmetic"),
+                    "security": {
+                        "risk_level": sec["risk_level"],
+                        "code_hash": sec["code_hash"],
+                        "findings_count": len(sec["findings"]),
+                        "findings": sec["findings"][:10],
+                        "summary": sec["summary"],
+                    },
                 }
             )
 
         out.sort(key=lambda p: (0 if p["enabled"] else 1, 0 if p.get("showcase") else 1, 0 if p["type"] == "cosmetic" else 1, p["name"].lower()))
         return {
             "ok": True,
+            "safe_mode": safe_mode,
             "plugins": out,
             "user_dir": str(config.PLUGINS_USER_DIR),
             "builtin_dir": str(config.PLUGINS_BUILTIN_DIR),
@@ -965,24 +1360,52 @@ def install_uploaded_plugin(filename: str, raw_bytes: bytes) -> dict[str, Any]:
             if ptype not in ("cosmetic", "python"):
                 raise ValueError("plugin.json 'type' alanı 'cosmetic' veya 'python' olmalıdır.")
 
+            allowed_exts = ALLOWED_PYTHON_ZIP_EXTS if ptype == "python" else ALLOWED_COSMETIC_ZIP_EXTS
+            for _, rel_path in normalized_files:
+                ext = rel_path.suffix.lower()
+                if ext in FORBIDDEN_ZIP_EXTS:
+                    raise ValueError(f"Güvenlik engeli: Paket içinde çalıştırılabilir/ikili dosya yasaktır ({rel_path.name}).")
+                if ptype == "cosmetic" and ext in (".py", ".js"):
+                    raise ValueError(
+                        f"Güvenlik engeli: Kozmetik (tema) paketleri çalıştırılabilir kod ({rel_path.name}) içeremez!"
+                    )
+                if ext and ext not in allowed_exts:
+                    raise ValueError(f"Güvenlik engeli: Desteklenmeyen dosya uzantısı ({rel_path.name}).")
+
             target_dir = (config.PLUGINS_USER_DIR / pid).resolve()
-            if not str(target_dir).startswith(str(config.PLUGINS_USER_DIR.resolve())):
+            if not _is_within_dir(target_dir, config.PLUGINS_USER_DIR):
                 raise ValueError("Geçersiz hedef eklenti dizini.")
             with _PLUGIN_LOCK:
                 if pid in _LOADED_PY:
                     _unload_python_plugin_locked(pid)
+                # Re-installing a Python plugin ALWAYS revokes prior trust & disables until re-approved
+                if ptype == "python":
+                    cur_st = load_plugins_state()
+                    th = dict(cur_st.get("trusted_hashes") or {})
+                    th.pop(pid, None)
+                    save_plugins_state({
+                        "enabled": [x for x in cur_st["enabled"] if x != pid],
+                        "trusted_python": [x for x in cur_st["trusted_python"] if x != pid],
+                        "trusted_hashes": th,
+                        "safe_mode": bool(cur_st.get("safe_mode")),
+                    })
                 if target_dir.exists():
                     shutil.rmtree(target_dir)
                 target_dir.mkdir(parents=True, exist_ok=True)
                 for info, rel_path in normalized_files:
                     out_file = (target_dir / rel_path).resolve()
-                    if not str(out_file).startswith(str(target_dir)):
+                    if not _is_within_dir(out_file, target_dir):
                         raise ValueError("Güvensiz çıkarma yolu engellendi.")
                     out_file.parent.mkdir(parents=True, exist_ok=True)
                     out_file.write_bytes(zf.read(info))
 
-            note = " (Python eklentisi güvenlik için kapalı kuruldu — listeden onaylayarak açabilirsin)" if ptype == "python" else ""
-            return {"ok": True, "plugin_id": pid, "type": ptype, "message": f"'{manifest.get('name') or pid}' eklentisi kuruldu ✓{note}"}
+            sec_info = None
+            if ptype == "python":
+                new_meta = discover_plugins().get(pid)
+                if new_meta:
+                    sec_info = scan_plugin_security(new_meta, include_code=False)
+            note = " (Python eklentisi güvenlik için kapalı kuruldu — listeden risk raporunu inceleyip onaylayarak açabilirsin)" if ptype == "python" else ""
+            return {"ok": True, "plugin_id": pid, "type": ptype, "security": sec_info, "message": f"'{manifest.get('name') or pid}' eklentisi kuruldu ✓{note}"}
 
     raise ValueError("Sadece .json (kozmetik) veya .zip (eklenti paketi) dosyaları yüklenebilir.")
 
@@ -999,10 +1422,14 @@ def delete_user_plugin(plugin_id: str) -> dict[str, Any]:
 
         _unload_python_plugin_locked(pid)
         st = load_plugins_state()
+        th = dict(st.get("trusted_hashes") or {})
+        th.pop(pid, None)
         save_plugins_state(
             {
                 "enabled": [x for x in st["enabled"] if x != pid],
                 "trusted_python": [x for x in st["trusted_python"] if x != pid],
+                "trusted_hashes": th,
+                "safe_mode": bool(st.get("safe_mode")),
             }
         )
         _PLUGIN_ERRORS.pop(pid, None)
@@ -1012,7 +1439,7 @@ def delete_user_plugin(plugin_id: str) -> dict[str, Any]:
             Path(meta["manifest_path"]).unlink(missing_ok=True)
         else:
             pdir = Path(meta["plugin_dir"]).resolve()
-            if str(pdir).startswith(str(config.PLUGINS_USER_DIR.resolve())) and pdir.is_dir():
+            if _is_within_dir(pdir, config.PLUGINS_USER_DIR) and pdir.is_dir():
                 shutil.rmtree(pdir, ignore_errors=True)
         return {"ok": True, "deleted_id": pid, "bundle": get_active_frontend_bundle()}
 
@@ -1063,15 +1490,21 @@ def serve_plugin_asset(plugin_id: str, rel_path: str) -> tuple[bytes, str]:
         raise FileNotFoundError("Eklenti bulunamadı.")
     base_dir = Path(meta["plugin_dir"]).resolve()
     target = (base_dir / clean_rel).resolve()
-    if not str(target).startswith(str(base_dir)) or not target.is_file():
+    if not _is_within_dir(target, base_dir) or not target.is_file():
         raise FileNotFoundError("Eklenti dosyası bulunamadı.")
-    if target.suffix.lower() not in ALLOWED_ASSET_EXTS:
+    ext = target.suffix.lower()
+    if ext not in ALLOWED_ASSET_EXTS:
         raise FileNotFoundError("Bu dosya türüne erişim izni yok.")
+    # SECURITY: Cosmetic plugins can NEVER serve executable .js assets
+    if ext == ".js" and meta.get("type") != "python":
+        raise FileNotFoundError("Kozmetik eklentiler JavaScript dosyası sunamaz.")
     ctype, _ = mimetypes.guess_type(str(target))
-    if target.suffix.lower() == ".js":
+    raw = target.read_bytes()
+    if ext == ".js":
         ctype = "application/javascript; charset=utf-8"
-    elif target.suffix.lower() == ".css":
+    elif ext == ".css":
         ctype = "text/css; charset=utf-8"
-    elif target.suffix.lower() == ".json":
+        raw = _sanitize_css_block(raw.decode("utf-8", errors="ignore")).encode("utf-8")
+    elif ext == ".json":
         ctype = "application/json; charset=utf-8"
-    return target.read_bytes(), (ctype or "application/octet-stream")
+    return raw, (ctype or "application/octet-stream")

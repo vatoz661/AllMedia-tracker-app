@@ -35,6 +35,7 @@ DISCOVERY_UDP_PORT = 47836
 DISCOVERY_MAGIC_REQ = b"MEDYA_SYNC_DISCOVER_V1"
 DISCOVERY_MAGIC_RESP = "MEDYA_SYNC_HOST_V1"
 MAX_MEDIA_SYNC_BYTES = 25 * 1024 * 1024  # 25 MB
+LAN_IDLE_TIMEOUT_SEC = 1800  # 30 dakika hareketsizlikte otomatik kapanır
 SAFE_MEDIA_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,180}$")
 
 _SYNC_LOCK = threading.Lock()
@@ -44,9 +45,12 @@ _HOST_STATE: dict[str, Any] = {
     "http_thread": None,
     "udp_sock": None,
     "udp_thread": None,
+    "watchdog_thread": None,
     "port": DEFAULT_LAN_SYNC_PORT,
     "pin": "",
     "started_at": "",
+    "last_activity_epoch": 0.0,
+    "idle_timeout_sec": LAN_IDLE_TIMEOUT_SEC,
     "sync_count": 0,
     "last_client_ip": "",
     "last_event": "",
@@ -852,6 +856,7 @@ def _check_pin_or_lockout(client_ip: str, provided_pin: str) -> tuple[bool, int,
         candidate = re.sub(r"\s+", "", str(provided_pin or ""))
         if hmac.compare_digest(candidate, expected):
             _HOST_STATE["failed_attempts"].pop(client_ip, None)
+            _HOST_STATE["last_activity_epoch"] = now
             return True, 200, ""
         cnt = (rec[0] if rec else 0) + 1
         lock_until = (now + 60.0) if cnt >= 5 else 0.0
@@ -1043,7 +1048,24 @@ def _udp_discovery_responder(udp_sock: socket.socket) -> None:
                 pass
 
 
-def start_lan_sync_host(port: int | None = None, device_name: str | None = None) -> dict[str, Any]:
+def _idle_watchdog_loop() -> None:
+    while True:
+        time.sleep(5.0)
+        should_stop = False
+        with _SYNC_LOCK:
+            if not _HOST_STATE["running"]:
+                return
+            timeout_s = float(_HOST_STATE.get("idle_timeout_sec") or LAN_IDLE_TIMEOUT_SEC)
+            last_act = float(_HOST_STATE.get("last_activity_epoch") or 0.0)
+            if timeout_s > 0 and last_act > 0 and (time.time() - last_act) >= timeout_s:
+                should_stop = True
+        if should_stop:
+            app_logger.info("device_sync", "Wi-Fi eşitleme sunucusu hareketsizlik zaman aşımı nedeniyle otomatik kapatıldı.")
+            stop_lan_sync_host()
+            return
+
+
+def start_lan_sync_host(port: int | None = None, device_name: str | None = None, idle_timeout_sec: int | None = None) -> dict[str, Any]:
     """Bu cihazda PIN korumalı geçici Wi-Fi eşitleme sunucusunu başlatır."""
     if device_name is not None and str(device_name).strip():
         save_device_sync_settings({"device_name": str(device_name).strip()})
@@ -1052,6 +1074,7 @@ def start_lan_sync_host(port: int | None = None, device_name: str | None = None)
     want_port = int(port if port is not None else cfg.get("preferred_port", DEFAULT_LAN_SYNC_PORT))
     if want_port < 0 or want_port > 65535:
         want_port = DEFAULT_LAN_SYNC_PORT
+    timeout_val = LAN_IDLE_TIMEOUT_SEC if idle_timeout_sec is None else max(0, int(idle_timeout_sec))
 
     with _SYNC_LOCK:
         if _HOST_STATE["running"]:
@@ -1074,6 +1097,8 @@ def start_lan_sync_host(port: int | None = None, device_name: str | None = None)
                 "port": bound_port,
                 "pin": pin,
                 "started_at": db.now_iso(),
+                "last_activity_epoch": time.time(),
+                "idle_timeout_sec": timeout_val,
                 "sync_count": 0,
                 "last_client_ip": "",
                 "last_event": "Bağlantı bekleniyor...",
@@ -1084,6 +1109,10 @@ def start_lan_sync_host(port: int | None = None, device_name: str | None = None)
         http_thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.25}, daemon=True)
         http_thread.start()
         _HOST_STATE["http_thread"] = http_thread
+
+        wd_thread = threading.Thread(target=_idle_watchdog_loop, daemon=True)
+        wd_thread.start()
+        _HOST_STATE["watchdog_thread"] = wd_thread
 
         # Best-effort UDP LAN auto-discovery responder (does not fail host start if port busy)
         try:
@@ -1157,6 +1186,7 @@ def _build_status_unlocked() -> dict[str, Any]:
         "pin": pin,
         "pairing_code": pairing_code,
         "started_at": str(_HOST_STATE.get("started_at") or ""),
+        "idle_timeout_sec": int(_HOST_STATE.get("idle_timeout_sec") or LAN_IDLE_TIMEOUT_SEC),
         "sync_count": int(_HOST_STATE.get("sync_count") or 0),
         "last_client_ip": str(_HOST_STATE.get("last_client_ip") or ""),
         "last_event": str(_HOST_STATE.get("last_event") or ""),

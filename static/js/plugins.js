@@ -12,10 +12,28 @@ for (const [k, v] of Object.entries(CATEGORIES)) {
 const BASE_AWARD_KEYS = new Set(Object.keys(AWARD_TEMPLATES));
 
 let pluginsCache = [];
+let pluginsSafeMode = false;
 let activeBundleCache = null;
 let pluginFilter = "all"; // all | cosmetic | python | enabled
 let loadedUiModules = new Map(); // pluginId -> { mod, cleanups: [] }
 let previewActive = false;
+let pendingTrustCtx = null; // { pluginId, checkboxEl, enableAfter }
+
+function sanitizePluginReportHtml(rawHtml) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = String(rawHtml || "");
+  tpl.content.querySelectorAll("script, iframe, object, embed, form, meta, base, link, style").forEach((el) => el.remove());
+  tpl.content.querySelectorAll("*").forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = String(attr.value || "").trim().toLowerCase();
+      if (name.startsWith("on") || ((name === "href" || name === "src" || name === "xlink:href") && (val.startsWith("javascript:") || val.startsWith("data:text/html")))) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  });
+  return tpl.innerHTML;
+}
 
 /* -------------------- Cosmetic Theme & Presets Engine -------------------- */
 
@@ -120,7 +138,7 @@ function showPluginReportModal(title, contentHtml) {
     return;
   }
   $("#pluginReportTitle").textContent = title || "Eklenti Çıktısı";
-  $("#pluginReportBody").innerHTML = contentHtml || "";
+  $("#pluginReportBody").innerHTML = sanitizePluginReportHtml(contentHtml || "");
   modal.classList.add("open");
   modal.setAttribute("aria-hidden", "false");
 }
@@ -314,9 +332,22 @@ function renderPluginsList() {
 
   wrap.innerHTML = filtered.map((p) => {
     const isPy = p.type === "python";
+    const riskLvl = p.security?.risk_level || (isPy ? "low" : "safe");
+    const riskMeta = {
+      high:   { cls: "pl-risk-high",   text: "🔴 Yüksek Risk" },
+      medium: { cls: "pl-risk-medium", text: "🟠 Orta Risk" },
+      low:    { cls: "pl-risk-low",    text: "🟢 Düşük Risk" },
+      safe:   { cls: "pl-risk-safe",   text: "🛡️ Salt Görsel" },
+    }[riskLvl] || { cls: "pl-risk-low", text: "🟢 Düşük Risk" };
     const typePill = isPy
       ? `<span class="pl-pill pl-pill-py">🐍 Python Özellik</span>`
       : `<span class="pl-pill pl-pill-json">🎨 JSON Kozmetik</span>`;
+    const riskPill = isPy
+      ? `<span class="pl-pill pl-risk-pill ${riskMeta.cls}" title="${esc(p.security?.summary || "")}">${riskMeta.text}</span>`
+      : "";
+    const tamperPill = p.tampered
+      ? `<span class="pl-pill pl-risk-high">🚨 Kod Değişti!</span>`
+      : "";
     const srcPill = p.source === "builtin"
       ? `<span class="pl-pill pl-pill-src">Dahili Örnek</span>`
       : `<span class="pl-pill pl-pill-user">Kullanıcı</span>`;
@@ -338,6 +369,9 @@ function renderPluginsList() {
     const logsHtml = (p.logs && p.logs.length)
       ? `<details class="pl-logs-details"><summary>📋 Günlük (${p.logs.length})</summary><pre class="pl-logs-pre">${esc(p.logs.join("\n"))}</pre></details>`
       : "";
+    const inspectBtn = isPy
+      ? `<button type="button" class="btn-ghost btn-xs" data-pl-inspect="${esc(p.id)}" title="AST risk raporu ve kaynak kodunu incele">🛡️ İncele</button>`
+      : "";
     const cfgBtn = (p.config_schema && p.config_schema.length)
       ? `<button type="button" class="btn-ghost btn-xs" data-pl-cfg="${esc(p.id)}">⚙️ Ayarlar</button>`
       : "";
@@ -349,17 +383,17 @@ function renderPluginsList() {
       : "";
 
     return `
-      <article class="panel pl-card ${p.enabled ? "is-enabled" : ""} ${p.error ? "has-error" : ""}">
+      <article class="panel pl-card ${p.enabled ? "is-enabled" : ""} ${p.error || p.tampered ? "has-error" : ""}">
         <div class="pl-card-top">
           <div class="pl-card-title-row">
             <span class="pl-card-icon">${esc(p.icon || (isPy ? "🐍" : "🎨"))}</span>
             <div>
               <div class="pl-card-name">${esc(p.name)} <small style="color:var(--text-dim);font-weight:500">v${esc(p.version)}</small></div>
-              <div class="pl-card-meta">${showcasePill}${typePill}${srcPill}<span class="pl-author">by ${esc(p.author)}</span></div>
+              <div class="pl-card-meta">${showcasePill}${typePill}${riskPill}${tamperPill}${srcPill}<span class="pl-author">by ${esc(p.author)}</span></div>
             </div>
           </div>
           <label class="pl-switch" title="${p.enabled ? "Devre dışı bırak" : "Etkinleştir"}">
-            <input type="checkbox" data-pl-toggle="${esc(p.id)}" ${p.enabled ? "checked" : ""} />
+            <input type="checkbox" data-pl-toggle="${esc(p.id)}" ${p.enabled ? "checked" : ""} ${isPy && pluginsSafeMode && !p.enabled ? "disabled" : ""} />
             <span class="pl-slider"></span>
           </label>
         </div>
@@ -371,7 +405,7 @@ function renderPluginsList() {
         <div class="pl-card-foot">
           <code class="pl-id-tag">${esc(p.id)}</code>
           <div class="pl-card-btns">
-            ${cfgBtn}${exportBtn}${delBtn}
+            ${inspectBtn}${cfgBtn}${exportBtn}${delBtn}
           </div>
         </div>
       </article>
@@ -380,6 +414,9 @@ function renderPluginsList() {
 
   wrap.querySelectorAll("[data-pl-toggle]").forEach((cb) => {
     cb.addEventListener("change", () => handleTogglePlugin(cb.dataset.plToggle, cb.checked, cb));
+  });
+  wrap.querySelectorAll("[data-pl-inspect]").forEach((btn) => {
+    btn.addEventListener("click", () => openPluginTrustModal(btn.dataset.plInspect, null, false));
   });
   wrap.querySelectorAll("[data-pl-action]").forEach((btn) => {
     btn.addEventListener("click", () => handleRunPluginAction(btn.dataset.plAction, btn.dataset.plMethod, btn.dataset.plEp, btn));
@@ -397,14 +434,147 @@ function renderPluginsList() {
   });
 }
 
+function renderSafeModeUi() {
+  const chk = $("#chkPluginsSafeMode");
+  const lbl = $("#plSafeModeStatus");
+  const banner = $("#plSecurityBanner");
+  if (chk) chk.checked = pluginsSafeMode;
+  if (lbl) lbl.textContent = pluginsSafeMode ? "(AÇIK — Python Kilitli)" : "(Kapalı)";
+  if (banner) banner.classList.toggle("is-safe-mode", pluginsSafeMode);
+}
+
+async function handleToggleSafeMode(enabled) {
+  try {
+    const res = await api("/api/plugins/security", {
+      method: "PUT",
+      body: JSON.stringify({ safe_mode: Boolean(enabled) }),
+    });
+    pluginsSafeMode = Boolean(res.safe_mode);
+    renderSafeModeUi();
+    if (res.bundle) {
+      activeBundleCache = res.bundle;
+      await applyPluginBundle(res.bundle);
+    }
+    await loadPluginsManager();
+    toast(
+      pluginsSafeMode
+        ? "🔒 Güvenli Mod açıldı — tüm Python eklentileri durduruldu."
+        : "🔓 Güvenli Mod kapatıldı.",
+      "info"
+    );
+  } catch (err) {
+    renderSafeModeUi();
+    toast(err.message, "error");
+  }
+}
+
+async function openPluginTrustModal(pluginId, checkboxEl = null, enableAfter = true) {
+  const modal = $("#pluginTrustModal");
+  if (!modal) return;
+  pendingTrustCtx = { pluginId, checkboxEl, enableAfter };
+
+  if ($("#chkPlTrustAck")) $("#chkPlTrustAck").checked = false;
+  if ($("#btnConfirmPlTrust")) {
+    $("#btnConfirmPlTrust").disabled = true;
+    $("#btnConfirmPlTrust").style.display = enableAfter ? "inline-flex" : "none";
+  }
+  if ($("#plTrustAckWrap")) $("#plTrustAckWrap").style.display = enableAfter ? "flex" : "none";
+  if ($("#plTrustCodeDetails")) $("#plTrustCodeDetails").open = false;
+
+  try {
+    const res = await api(`/api/plugins/${encodeURIComponent(pluginId)}/inspect`);
+    const pl = res.plugin || {};
+    const sec = res.security || {};
+    const riskLvl = sec.risk_level || "low";
+    const riskBadge = $("#plTrustRiskBadge");
+    if (riskBadge) {
+      const map = {
+        high:   ["pl-risk-high",   "🔴 Yüksek Risk"],
+        medium: ["pl-risk-medium", "🟠 Orta Risk"],
+        low:    ["pl-risk-low",    "🟢 Düşük Risk"],
+        safe:   ["pl-risk-safe",   "🛡️ Salt Görsel"],
+      };
+      const [cls, txt] = map[riskLvl] || map.low;
+      riskBadge.className = `pl-pill pl-risk-pill ${cls}`;
+      riskBadge.textContent = txt;
+    }
+    if ($("#plTrustTitle")) $("#plTrustTitle").textContent = `🛡️ Güvenlik İncelemesi — ${pl.name || pluginId}`;
+    if ($("#plTrustPluginMeta")) {
+      $("#plTrustPluginMeta").innerHTML = `<strong>${esc(pl.name || pluginId)}</strong> <small style="color:var(--text-dim)">v${esc(pl.version || "1.0.0")} · by ${esc(pl.author || "Topluluk")}</small>`;
+    }
+    if ($("#plTrustSummary")) $("#plTrustSummary").textContent = sec.summary || "";
+    if ($("#plTrustHashBox")) $("#plTrustHashBox").textContent = `SHA-256: ${sec.code_hash || "—"}`;
+    if ($("#plTrustTamperBox")) $("#plTrustTamperBox").style.display = pl.tampered ? "block" : "none";
+
+    const findingsEl = $("#plTrustFindings");
+    if (findingsEl) {
+      const list = Array.isArray(sec.findings) ? sec.findings : [];
+      if (!list.length) {
+        findingsEl.innerHTML = `<div class="pl-finding-ok">✅ Statik AST taramasında riskli sistem, dosya veya ağ çağrısı bulunmadı.</div>`;
+      } else {
+        findingsEl.innerHTML = list.map((f) => `
+          <div class="pl-finding-row pl-finding-${esc(f.level || "medium")}">
+            <span class="pl-finding-badge">${f.level === "high" ? "🔴" : "🟠"} <code>${esc(f.symbol)}</code></span>
+            <span class="pl-finding-desc">${esc(f.reason)}</span>
+            <small class="pl-finding-loc">${esc(f.file)}${f.line ? `:${f.line}` : ""}</small>
+          </div>
+        `).join("");
+      }
+    }
+
+    const codeBox = $("#plTrustCodeBox");
+    if (codeBox) {
+      const previews = sec.code_previews || {};
+      const entries = Object.entries(previews);
+      if (!entries.length) {
+        codeBox.innerHTML = `<div style="color:var(--text-dim);font-size:12px">Önizlenecek kod dosyası yok.</div>`;
+      } else {
+        codeBox.innerHTML = entries.map(([fname, content]) => `
+          <div class="pl-code-file-head">📄 ${esc(fname)}</div>
+          <pre class="pl-code-pre">${esc(content)}</pre>
+        `).join("");
+      }
+    }
+
+    modal.classList.add("open");
+    modal.setAttribute("aria-hidden", "false");
+  } catch (err) {
+    if (checkboxEl) checkboxEl.checked = false;
+    pendingTrustCtx = null;
+    toast(err.message, "error");
+  }
+}
+
+function closePluginTrustModal(revertCheckbox = true) {
+  const modal = $("#pluginTrustModal");
+  if (modal) {
+    modal.classList.remove("open");
+    modal.setAttribute("aria-hidden", "true");
+  }
+  if (revertCheckbox && pendingTrustCtx?.checkboxEl) {
+    pendingTrustCtx.checkboxEl.checked = false;
+  }
+  pendingTrustCtx = null;
+}
+
+async function confirmPluginTrustFromModal() {
+  const ctx = pendingTrustCtx;
+  if (!ctx || !$("#chkPlTrustAck")?.checked) return;
+  const { pluginId, checkboxEl } = ctx;
+  closePluginTrustModal(false);
+  await executePluginToggle(pluginId, true, true, checkboxEl);
+}
+
 async function loadPluginsManager() {
   try {
     const res = await api("/api/plugins");
     pluginsCache = Array.isArray(res.plugins) ? res.plugins : [];
+    pluginsSafeMode = Boolean(res.safe_mode);
     activeBundleCache = res.bundle || activeBundleCache;
     if ($("#pluginsFolderHint") && res.user_dir) {
       $("#pluginsFolderHint").textContent = `📁 Kullanıcı eklentileri: ${res.user_dir}`;
     }
+    renderSafeModeUi();
     updatePluginsNavBadge();
     renderPluginsList();
     return res;
@@ -414,23 +584,8 @@ async function loadPluginsManager() {
   }
 }
 
-async function handleTogglePlugin(pluginId, enabled, checkboxEl) {
+async function executePluginToggle(pluginId, enabled, trust, checkboxEl) {
   const pl = pluginsCache.find((x) => x.id === pluginId);
-  let trust = false;
-  if (enabled && pl && pl.type === "python" && !pl.trusted) {
-    const ok = confirm(
-      `⚠️ Güvenlik Onayı — "${pl.name}" (Python Eklentisi)\n\n` +
-      `Python eklentileri bilgisayarında yerel Python kodu çalıştırır.\n` +
-      `Yalnızca güvendiğin kaynaklardan gelen veya kendi yazdığın Python eklentilerini etkinleştir.\n\n` +
-      `"${pl.name}" eklentisine güvenip etkinleştirmek istiyor musun?`
-    );
-    if (!ok) {
-      checkboxEl.checked = false;
-      return;
-    }
-    trust = true;
-  }
-
   try {
     const res = await api(`/api/plugins/${encodeURIComponent(pluginId)}/toggle`, {
       method: "POST",
@@ -447,9 +602,25 @@ async function handleTogglePlugin(pluginId, enabled, checkboxEl) {
       toast(`${pl?.name || pluginId} ${enabled ? "etkinleştirildi ✓" : "devre dışı bırakıldı"}`, enabled ? "success" : "info");
     }
   } catch (err) {
-    checkboxEl.checked = !enabled;
+    if (checkboxEl) checkboxEl.checked = !enabled;
     toast(err.message, "error");
   }
+}
+
+async function handleTogglePlugin(pluginId, enabled, checkboxEl) {
+  const pl = pluginsCache.find((x) => x.id === pluginId);
+  if (enabled && pl && pl.type === "python") {
+    if (pluginsSafeMode) {
+      checkboxEl.checked = false;
+      toast("🔒 Güvenli Mod açıkken Python eklentileri etkinleştirilemez.", "error");
+      return;
+    }
+    if (!pl.trusted || pl.tampered) {
+      await openPluginTrustModal(pluginId, checkboxEl, true);
+      return;
+    }
+  }
+  await executePluginToggle(pluginId, enabled, false, checkboxEl);
 }
 
 async function handleRunPluginAction(pluginId, method, endpoint, btn) {
@@ -759,11 +930,18 @@ export function bindPluginEvents() {
     $("#tbWpOpVal").textContent = `%${Math.round(Number(ev.target.value) * 100)}`;
   });
 
-  // Plugin Config & Report modal events
+  // Plugin Config, Report & Security Trust modal events
+  $("#chkPluginsSafeMode")?.addEventListener("change", (ev) => handleToggleSafeMode(ev.target.checked));
+  $("#btnClosePlTrust")?.addEventListener("click", () => closePluginTrustModal(true));
+  $("#btnCancelPlTrust")?.addEventListener("click", () => closePluginTrustModal(true));
+  $("#chkPlTrustAck")?.addEventListener("change", (ev) => {
+    if ($("#btnConfirmPlTrust")) $("#btnConfirmPlTrust").disabled = !ev.target.checked;
+  });
+  $("#btnConfirmPlTrust")?.addEventListener("click", confirmPluginTrustFromModal);
   $("#btnClosePluginConfig")?.addEventListener("click", closePluginConfigModal);
   $("#btnCancelPluginConfig")?.addEventListener("click", closePluginConfigModal);
   $("#pluginConfigForm")?.addEventListener("submit", savePluginConfigFromModal);
   $("#btnClosePluginReport")?.addEventListener("click", closePluginReportModal);
 }
 
-export { initPluginsRuntime, loadPluginsManager, closeThemeBuilderModal, closePluginConfigModal, closePluginReportModal };
+export { initPluginsRuntime, loadPluginsManager, closeThemeBuilderModal, closePluginConfigModal, closePluginReportModal, closePluginTrustModal };

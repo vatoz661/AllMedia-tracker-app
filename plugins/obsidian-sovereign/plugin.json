@@ -1,0 +1,76 @@
+{
+  "id": "obsidian-sovereign",
+  "name": "Obsidian Sovereign // Gece Altını",
+  "version": "1.0.0",
+  "author": "Medya Günlüğü",
+  "icon": "👑",
+  "type": "cosmetic",
+  "showcase": true,
+  "exclusive_theme": true,
+  "description": "Gece kullanımı için sıfır göz yorgunluğuyla tasarlanmış amiral gemisi lüks tema: füme obsidiyen cam yüzeyler, fırçalanmış şampanya-altın ince çerçeveler, titanyum üst kenar ışık yansımaları, sinema afişi derinliği, özel obsidiyen-altın imleç ve VIP gala ödül kartları.",
+  "preview_colors": ["#07080C", "#12151E", "#D6B36A", "#34B388", "#ECE6DA"],
+  "css_files": ["style.css"],
+  "theme": {
+    "variables": {
+      "--bg-base": "#07080c",
+      "--bg-elevated": "#0d0f15",
+      "--bg-card": "#12151e",
+      "--bg-card-hover": "#181c28",
+      "--bg-input": "#090b10",
+      "--border": "rgba(214, 179, 106, 0.16)",
+      "--border-strong": "rgba(226, 195, 128, 0.38)",
+      "--text-main": "#ece6da",
+      "--text-muted": "#a39b8c",
+      "--text-dim": "#6b655a",
+      "--text-on-accent": "#0b0c10",
+      "--surface-panel": "rgba(15, 18, 26, 0.88)",
+      "--surface-card": "rgba(19, 22, 32, 0.90)",
+      "--surface-sub": "rgba(10, 12, 18, 0.86)",
+      "--surface-sidebar": "rgba(9, 11, 16, 0.96)",
+      "--accent": "#d6b36a",
+      "--accent-2": "#9d7a36",
+      "--accent-glow": "rgba(214, 179, 106, 0.24)",
+      "--success": "#34b388",
+      "--warning": "#d9a441",
+      "--danger": "#cf5666",
+      "--info": "#7aa6c8",
+      "--pill-info": "#b8d0e4",
+      "--pill-cyan": "#93c5d9",
+      "--pill-success": "#7edbb9",
+      "--pill-warning": "#edd08a",
+      "--pill-amber": "#e7c47a",
+      "--pill-danger": "#e79ca6",
+      "--pill-purple": "#c8b5e8",
+      "--pill-pink": "#e3afc1",
+      "--pill-orange": "#e5b78c",
+      "--radius-sm": "9px",
+      "--radius-md": "13px",
+      "--radius-lg": "17px",
+      "--shadow-lg": "0 24px 64px rgba(0, 0, 0, 0.72)"
+    },
+    "font_family": "'Segoe UI Variable', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif"
+  },
+  "categories": {
+    "game": { "icon": "♟️", "color": "#d6b36a" },
+    "movie": { "icon": "🎬", "color": "#cf5666" },
+    "series": { "icon": "🎞️", "color": "#9b87d4" },
+    "anime": { "icon": "✦", "color": "#d88ca4" },
+    "manga": { "icon": "✒️", "color": "#d9a441" },
+    "book": { "icon": "📖", "color": "#34b388" }
+  },
+  "presets": {
+    "award_templates": {
+      "sovereign_gala": {
+        "label": "Obsidian Gala — Yılın Başyapıtları",
+        "items": [
+          { "icon": "👑", "title": "Yılın Mutlak Başyapıtı (Grand Sovereign)" },
+          { "icon": "🎬", "title": "En Kusursuz Sanat Yönetimi & Sinematografi" },
+          { "icon": "🎼", "title": "En Büyüleyici Müzik & Ses Tasarımı" },
+          { "icon": "🖋️", "title": "En Derin Senaryo & Karakter Yazımı" },
+          { "icon": "⚡", "title": "En Unutulmaz Sahne / Boss Anı" },
+          { "icon": "💎", "title": "Yılın En Değerli Gizli Hazinesi" }
+        ]
+      }
+    }
+  }
+}

@@ -3199,6 +3199,7 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
             "manga-ink-print",
             "dark-academia-library",
             "frutiger-aero-2007",
+            "obsidian-sovereign",
         ]
         for sid in showcase_ids:
             self.assertIn(sid, plist)
@@ -3218,6 +3219,18 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
         # 3. Switching to win95-classic auto-disables previous exclusive theme
         st_w95, _, w95_raw = self.req("POST", "/api/plugins/win95-classic/toggle", {"enabled": True})
         self.assertEqual(st_w95, 200)
+
+        # 3b. Flagship Obsidian Sovereign theme: CSS, SVG cursor & gala award template serve cleanly
+        st_obs, _, obs_raw = self.req("POST", "/api/plugins/obsidian-sovereign/toggle", {"enabled": True})
+        self.assertEqual(st_obs, 200)
+        b_obs = json.loads(obs_raw)["bundle"]
+        self.assertEqual(b_obs["active_theme_ids"], ["obsidian-sovereign"])
+        self.assertIn("obsidian-sovereign:sovereign_gala", b_obs["presets"]["award_templates"])
+        st_cur, ct_cur, cur_bytes = self.req("GET", "/api/plugins/obsidian-sovereign/assets/assets/cursor-sovereign.svg")
+        self.assertEqual(st_cur, 200)
+        self.assertIn(b"<svg", cur_bytes)
+        st_w95_back, _, w95_raw = self.req("POST", "/api/plugins/win95-classic/toggle", {"enabled": True})
+        self.assertEqual(st_w95_back, 200)
         b2 = json.loads(w95_raw)["bundle"]
         self.assertEqual(b2["active_theme_ids"], ["win95-classic"])
         self.assertNotIn("pastel-90s-os:pastel_90s_cozy", b2["presets"]["award_templates"])
@@ -3648,6 +3661,7 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
             st_stop, _, raw_stop = self.req("POST", "/api/sync/device/host/stop", {})
             self.assertEqual(st_stop, 200)
             self.assertFalse(json.loads(raw_stop)["running"])
+
 
     def test_36_recyclerview_virtualization_and_large_library_perf(self) -> None:
         """RecyclerView sanallaştırma, DOM/medya bellek boşaltma, scoped i18n observer ve 500+ kayıt performansı."""

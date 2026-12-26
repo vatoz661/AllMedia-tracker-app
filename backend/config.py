@@ -11,6 +11,7 @@ from typing import Any
 
 APP_NAME = "Medya Günlüğü"
 APP_VERSION = "2.5.0"
+GITHUB_REPO = "vatoz661/AllMedia-tracker-app"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 47821
 

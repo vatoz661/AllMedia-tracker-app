@@ -198,6 +198,9 @@
           <button class="btn-secondary btn-compact" id="btnQuickLang" title="Dili İngilizce yap (English)">
             🇹🇷 TR
           </button>
+          <button class="btn-update-pill" id="btnUpdateAvailable" style="display:none" title="GitHub'da yeni sürüm mevcut — Neler yeni görmek için tıkla">
+            ✨ Yeni Sürüm
+          </button>
           <button class="btn-secondary btn-compact" id="btnLaunchWidgetTop" title="Masaüstü Widget'ı Aç">
             📌 Widget
           </button>
@@ -1020,6 +1023,17 @@
                 </div>
               </div>
 
+              <div class="pl-security-banner" id="plSecurityBanner">
+                <div class="pl-sec-info">
+                  <strong>🛡️ Eklenti Güvenlik Koruması</strong>
+                  <p><strong>JSON Kozmetik Temalar</strong> kod çalıştırmaz (güvenlidir). <strong>Python Özellik Eklentileri</strong> ise bilgisayarında yerel kod çalıştırır — <strong>yalnızca güvendiğin kaynaklardan</strong> yükle! Her Python eklentisi AST risk taraması ve SHA-256 kod kilidi ile korunur.</p>
+                </div>
+                <label class="pl-safemode-toggle" title="Açıldığında tüm Python eklentileri anında durdurulur ve yenileri engellenir">
+                  <input type="checkbox" id="chkPluginsSafeMode" />
+                  <span>🔒 Güvenli Mod <small id="plSafeModeStatus">(Kapalı)</small></span>
+                </label>
+              </div>
+
               <div class="pl-toolbar">
                 <div class="se-cat-tabs" id="pluginFilterPills" style="margin:0">
                   <button type="button" class="pill active" data-pl-filter="all">🧩 Tümü</button>
@@ -1175,6 +1189,23 @@
                   </div>
                   <div class="settings-actions">
                     <button type="button" class="btn-primary btn-sm" id="btnSaveBrowserSettings">💾 Tarayıcı Ayarlarını Kaydet</button>
+                  </div>
+                </div>
+
+                <div class="panel settings-card">
+                  <h3>🚀 Güncelleme Denetleyici (GitHub Releases)</h3>
+                  <p class="panel-sub">GitHub'da yeni sürüm yayınlandığında sana haber verir ve <strong>Neler Yeni?</strong> notlarını gösterir. Hiçbir dosyayı otomatik indirmez veya kurmaz.</p>
+                  <div class="settings-status-strip" id="updateStatusStrip">Güncelleme durumu kontrol ediliyor...</div>
+                  <div style="margin:8px 0 10px">
+                    <label class="w-inline-check">
+                      <input type="checkbox" id="setAutoCheckUpdates" checked />
+                      <span>🔄 Uygulama açılışında GitHub güncellemelerini sessizce kontrol et</span>
+                    </label>
+                  </div>
+                  <div class="settings-actions" style="margin-top:0">
+                    <button type="button" class="btn-primary btn-sm" id="btnCheckUpdatesNow">🔍 Şimdi Kontrol Et</button>
+                    <button type="button" class="btn-secondary btn-sm" id="btnOpenUpdateNotes" style="display:none">📋 Sürüm Notlarını Gör</button>
+                    <button type="button" class="btn-ghost btn-sm" id="btnOpenGithubReleases">🔗 GitHub Releases ↗</button>
                   </div>
                 </div>
 
@@ -1376,6 +1407,23 @@
                       <button type="button" class="btn-ghost btn-xs" id="btnClearCloudSecrets" title="Kayıtlı tüm bulut parolalarını/token'larını sil">🗑️ Anahtarları Temizle</button>
                     </div>
                     <div class="mal-result-banner" id="cloudBackupResult" style="display:none;margin-top:6px"></div>
+                  </div>
+                </div>
+
+                <div class="panel settings-card">
+                  <h3>🚀 Güncelleme Denetleyici (GitHub Releases)</h3>
+                  <p class="panel-sub">GitHub'da yeni sürüm yayınlandığında sana haber verir ve <strong>Neler Yeni?</strong> notlarını gösterir. Hiçbir dosyayı otomatik indirmez veya kurmaz.</p>
+                  <div class="settings-status-strip" id="updateStatusStrip">Güncelleme durumu kontrol ediliyor...</div>
+                  <div style="margin:8px 0 10px">
+                    <label class="w-inline-check">
+                      <input type="checkbox" id="setAutoCheckUpdates" checked />
+                      <span>🔄 Uygulama açılışında GitHub güncellemelerini sessizce kontrol et</span>
+                    </label>
+                  </div>
+                  <div class="settings-actions" style="margin-top:0">
+                    <button type="button" class="btn-primary btn-sm" id="btnCheckUpdatesNow">🔍 Şimdi Kontrol Et</button>
+                    <button type="button" class="btn-secondary btn-sm" id="btnOpenUpdateNotes" style="display:none">📋 Sürüm Notlarını Gör</button>
+                    <button type="button" class="btn-ghost btn-sm" id="btnOpenGithubReleases">🔗 GitHub Releases ↗</button>
                   </div>
                 </div>
 
@@ -2907,6 +2955,83 @@
       <span class="mbn-ico">☰</span><span class="mbn-lbl">Menü</span>
     </button>
   </nav>
+
+  <!-- PLUGIN SECURITY TRUST & CODE INSPECTION MODAL -->
+  <div class="modal-backdrop" id="pluginTrustModal" aria-hidden="true">
+    <div class="modal-card modal-pl-trust" role="dialog" aria-modal="true" aria-labelledby="plTrustTitle">
+      <div class="modal-header">
+        <h2 id="plTrustTitle">🛡️ Python Eklenti Güvenlik İncelemesi</h2>
+        <button type="button" class="icon-btn" id="btnClosePlTrust" title="Kapat (Esc)">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="pl-trust-warn">
+          <strong>⚠️ Yalnızca güvendiğin kaynaklardan yükle!</strong>
+          <p>Python eklentileri bilgisayarında yerel Python kodu çalıştırır. Güvenmediğin veya ne yaptığını bilmediğin <code>.zip</code> paketlerini kesinlikle etkinleştirme.</p>
+        </div>
+
+        <div class="pl-trust-tamper" id="plTrustTamperBox" style="display:none">
+          🚨 <strong>KOD DEĞİŞİKLİĞİ TESPİT EDİLDİ!</strong> Bu eklentinin dosyaları son onayından sonra değiştirilmiş. Kodu yeniden incelemeden onaylama!
+        </div>
+
+        <div class="pl-trust-meta-bar">
+          <span id="plTrustPluginMeta"></span>
+          <span class="pl-risk-pill" id="plTrustRiskBadge">Tarama...</span>
+        </div>
+
+        <p class="panel-sub" id="plTrustSummary" style="margin:4px 0 8px"></p>
+        <div class="pl-trust-hash" id="plTrustHashBox">SHA-256: —</div>
+
+        <div class="pl-trust-section">
+          <h4>🔍 Statik Kod Risk Bulguları (AST)</h4>
+          <div class="pl-findings-list" id="plTrustFindings"></div>
+        </div>
+
+        <details class="pl-code-details" id="plTrustCodeDetails">
+          <summary>📄 Eklenti Kaynak Kodunu Önizle (Salt-Okunur)</summary>
+          <div id="plTrustCodeBox" class="pl-code-box"></div>
+        </details>
+
+        <label class="pl-trust-ack" id="plTrustAckWrap">
+          <input type="checkbox" id="chkPlTrustAck" />
+          <span>Bu eklentinin kaynağına güveniyorum ve bilgisayarımda Python kodu çalıştırmasının sorumluluğunu kabul ediyorum.</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" id="btnCancelPlTrust">Vazgeç</button>
+        <button type="button" class="btn-primary" id="btnConfirmPlTrust" disabled>⚠️ Güven ve Etkinleştir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GITHUB UPDATE NOTIFICATION ("WHAT'S NEW") MODAL -->
+  <div class="modal-backdrop" id="updateModal" aria-hidden="true">
+    <div class="modal-card modal-update" role="dialog" aria-modal="true" aria-labelledby="updModalTitle">
+      <div class="modal-header">
+        <h2 id="updModalTitle">🚀 Yeni Güncelleme Mevcut!</h2>
+        <button type="button" class="icon-btn" id="btnCloseUpdateModal" title="Kapat (Esc)">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="upd-version-bar">
+          <span class="upd-version-pill" id="updVersionPill">v2.5.0 → v2.6.0</span>
+          <span class="upd-date-text" id="updPublishedDate"></span>
+        </div>
+        <p class="panel-sub" style="margin:0 0 10px">Uygulama hiçbir şeyi otomatik kurmaz — yenilikleri inceleyip istersen aşağıdan indirebilir veya GitHub sayfasını açabilirsin.</p>
+        <div class="upd-section-title">✨ Neler Yeni?</div>
+        <div class="upd-notes-box" id="updReleaseNotes"></div>
+        <div id="updAssetsSection" style="display:none">
+          <div class="upd-section-title" style="margin-top:12px">📦 İndirme Paketleri (GitHub)</div>
+          <div class="upd-assets-list" id="updAssetsList"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost btn-sm" id="btnUpdIgnoreVersion">🔕 Bu Sürümü Hatırlatma</button>
+        <div class="modal-footer-right">
+          <button type="button" class="btn-secondary btn-sm" id="btnUpdCloseFooter">Kapat</button>
+          <button type="button" class="btn-primary btn-sm" id="btnUpdOpenRelease">🔗 GitHub'da Gör &amp; İndir ↗</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- TOAST CONTAINER -->
   <div class="toast-container" id="toastContainer"></div>
