@@ -576,7 +576,7 @@ export function openCalendarEventModal(evObj = null, defaultDate = null) {
   setCalModalPriority(evObj?.priority || "medium");
 
   if (evObj) {
-    $("#calModalTitle").textContent = "✏️ Çıkış / Hatırlatıcıyı Düzenle";
+    $("#calModalTitle").innerHTML = "<i>edit_line</i> Çıkış / Hatırlatıcıyı Düzenle";
     $("#calEvId").value = evObj.id;
     $("#calEvTitle").value = evObj.title;
     $("#calEvDate").value = evObj.event_date;
@@ -586,7 +586,7 @@ export function openCalendarEventModal(evObj = null, defaultDate = null) {
     $("#calEvNotes").value = evObj.notes || "";
     $("#btnDeleteCalEv").style.display = "inline-flex";
   } else {
-    $("#calModalTitle").textContent = "📅 Yeni Çıkış / Hatırlatıcı Ekle";
+    $("#calModalTitle").innerHTML = "<i>event</i> Yeni Çıkış / Hatırlatıcı Ekle";
     $("#calEvId").value = "";
     $("#calEvDate").value = defaultDate || calState.selectedDate || todayStr();
     $("#calEvType").value = "release";
