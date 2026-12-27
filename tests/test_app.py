@@ -4859,9 +4859,25 @@ def on_load(ctx):
             self.assertNotIn("al_secret_token_1year_xyz", ex_text)
             self.assertNotIn('"client_id": "99887"', ex_text)
 
-            # 6. Rendered template includes AniList Sync Hub tab & controls
+            # 6. Localhost OAuth2 callback page & non-JWT diagnostic guidance
+            st_cb, ct_cb, raw_cb = self.req("GET", "/api/sync/anilist/callback")
+            self.assertEqual(st_cb, 200)
+            self.assertIn("text/html", ct_cb)
+            cb_html = raw_cb.decode("utf-8")
+            self.assertIn("access_token", cb_html)
+            self.assertIn("X-Medya-Token", cb_html)
+
+            try:
+                self.req("POST", "/api/sync/anilist/connect", {"access_token": "short_client_secret_not_a_jwt_12345"})
+                self.fail("Non-JWT short secret should return HTTP 400")
+            except urllib.error.HTTPError as exc:
+                self.assertEqual(exc.code, 400)
+                err_txt = exc.read().decode("utf-8")
+                self.assertIn("JWT Access Token", err_txt)
+
+            # 7. Rendered template includes AniList Sync Hub tab & controls
             rendered = template_engine.render_page("index.html")
-            for dom_id in ("settings-pane-anilist", "btnAlPull", "btnAlConnect", "btnAlPushAll", "btnAlImportJson"):
+            for dom_id in ("settings-pane-anilist", "btnAlPull", "btnAlOpenAuth", "btnAlCopyRedirect", "btnAlConnect", "btnAlPushAll", "btnAlImportJson"):
                 self.assertIn(f'id="{dom_id}"', rendered)
         finally:
             anilist_sync.ANILIST_GRAPHQL_URL = orig_url

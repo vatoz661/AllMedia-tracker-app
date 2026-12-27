@@ -60,6 +60,7 @@ def export_full_backup() -> dict[str, Any]:
                 elif r["setting_key"] == "anilist_sync_settings" and isinstance(val, dict):
                     val = dict(val)
                     val["client_id"] = ""
+                    val["client_secret"] = ""
                     val["access_token"] = ""
                 elif r["setting_key"] == "mal_oauth_pending":
                     continue

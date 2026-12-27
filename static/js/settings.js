@@ -1734,16 +1734,37 @@ export function bindSettingsEvents() {
       window.open("https://anilist.co/settings/developer", "_blank");
     });
   });
-  $("#btnAlOpenAuth")?.addEventListener("click", () => {
+  $("#btnAlCopyRedirect")?.addEventListener("click", async () => {
+    const val = ($("#alCallbackUrlInput")?.value || "").trim();
+    if (!val) return;
+    try {
+      await navigator.clipboard.writeText(val);
+      toast("AniList Redirect URL kopyalandı", "success");
+    } catch {
+      $("#alCallbackUrlInput")?.select();
+      toast("Adres seçildi — Ctrl+C ile kopyalayabilirsin", "info");
+    }
+  });
+  $("#btnAlOpenAuth")?.addEventListener("click", async () => {
     const cid = ($("#alClientId")?.value || "").trim();
-    if (!cid) {
-      toast("Önce AniList Developer sayfasından aldığın Client ID'yi gir.", "error");
+    if (!cid || !/^\d+$/.test(cid)) {
+      toast("Önce AniList Developer sayfasından aldığın sayısal Client ID'yi gir (örn. 12345).", "error");
       return;
+    }
+    try {
+      await api("/api/sync/anilist/settings", {
+        method: "PUT",
+        body: JSON.stringify({ settings: { client_id: cid } }),
+      });
+    } catch {
+      // non-fatal
     }
     const authUrl = `https://anilist.co/api/v2/oauth/authorize?client_id=${encodeURIComponent(cid)}&response_type=token`;
     api("/api/open-external", { method: "POST", body: JSON.stringify({ url: authUrl }) }).catch(() => {
       window.open(authUrl, "_blank");
     });
+    showAnilistResult("Tarayıcıda AniList izin ekranı açıldı — 'Authorize' dediğinde otomatik bağlanacak!", true);
+    startAnilistOauthPolling();
   });
 
   // Device LAN Sync (PC <-> Android) bindings
@@ -2818,6 +2839,37 @@ async function runMangadexAutoSyncIfEnabled() {
 /* -------------------- AniList GraphQL API v2 Sync -------------------- */
 
 let alAutoSyncDone = false;
+let alOauthPollTimer = null;
+
+function stopAnilistOauthPolling() {
+  if (alOauthPollTimer) {
+    clearInterval(alOauthPollTimer);
+    alOauthPollTimer = null;
+  }
+}
+
+function startAnilistOauthPolling() {
+  stopAnilistOauthPolling();
+  let ticks = 0;
+  alOauthPollTimer = setInterval(async () => {
+    ticks += 1;
+    if (ticks > 60) {
+      stopAnilistOauthPolling();
+      return;
+    }
+    try {
+      const st = await api("/api/sync/anilist/status");
+      if (st?.settings?.connected) {
+        stopAnilistOauthPolling();
+        renderAnilistSyncStatus(st);
+        showAnilistResult(`AniList hesabı otomatik bağlandı: ${st.settings.username || "AniList"}`, true);
+        toast(`AniList bağlandı: ${st.settings.username || "AniList"}`, "success");
+      }
+    } catch {
+      // ignore transient poll errors
+    }
+  }, 1500);
+}
 
 function showAnilistResult(message, ok = true) {
   const el = $("#alSyncResult");
@@ -2844,8 +2896,14 @@ function renderAnilistSyncStatus(res) {
   if ($("#alUsername") && !$("#alUsername").matches(":focus") && cfg.username) {
     $("#alUsername").value = cfg.username;
   }
+  if ($("#alCallbackUrlInput") && res?.callback_url) {
+    $("#alCallbackUrlInput").value = res.callback_url;
+  }
   if ($("#alClientId") && !$("#alClientId").matches(":focus") && cfg.client_id) {
     $("#alClientId").value = cfg.client_id;
+  }
+  if ($("#alClientSecret") && cfg.has_client_secret && !$("#alClientSecret").value) {
+    $("#alClientSecret").placeholder = "Kayıtlı (değiştirmek için yenisini yaz)";
   }
   if ($("#alConflictMode")) $("#alConflictMode").value = cfg.conflict_mode || "fill_missing";
   if ($("#alIncAnime")) $("#alIncAnime").checked = cfg.include_anime !== false;
@@ -2909,6 +2967,8 @@ async function saveAnilistSyncSettings() {
 async function handleAnilistConnect() {
   const access_token = ($("#alAccessToken")?.value || "").trim();
   const client_id = ($("#alClientId")?.value || "").trim();
+  const client_secret = ($("#alClientSecret")?.value || "").trim();
+  const redirect_uri = ($("#alCallbackUrlInput")?.value || "").trim();
   if (!access_token) {
     toast("Bağlanmak için AniList Access Token yapıştır.", "error");
     return;
@@ -2921,9 +2981,10 @@ async function handleAnilistConnect() {
   try {
     const res = await api("/api/sync/anilist/connect", {
       method: "POST",
-      body: JSON.stringify({ access_token, client_id }),
+      body: JSON.stringify({ access_token, client_id, client_secret, redirect_uri }),
     });
     if ($("#alAccessToken")) $("#alAccessToken").value = "";
+    if ($("#alClientSecret")) $("#alClientSecret").value = "";
     showAnilistResult(res.message || "AniList hesabı bağlandı", true);
     toast(res.message || "AniList hesabı bağlandı", "success");
     await loadAnilistSyncStatus();
@@ -2933,7 +2994,7 @@ async function handleAnilistConnect() {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = `<i data-ic="link">link</i> Token ile Bağlan`;
+      btn.innerHTML = `<i data-ic="key">key</i> Manuel Bağlan`;
     }
   }
 }

@@ -28,6 +28,7 @@ from typing import Any
 from .. import config, db, logger as app_logger
 
 ANILIST_GRAPHQL_URL = "https://graphql.anilist.co"
+ANILIST_OAUTH_TOKEN_URL = "https://anilist.co/api/v2/oauth/token"
 VALID_CONFLICT_MODES = ("fill_missing", "update_from_anilist", "add_only")
 
 AL_TO_LOCAL_STATUS = {
@@ -51,6 +52,7 @@ DEFAULT_ANILIST_SETTINGS: dict[str, Any] = {
     "username": "",
     "user_id": 0,
     "client_id": "",
+    "client_secret": "",
     "access_token": "",
     "score_format": "POINT_10_DECIMAL",
     "include_anime": True,
@@ -262,6 +264,7 @@ def sanitize_anilist_settings(raw: Any, existing: dict[str, Any] | None = None) 
 
     for sk, max_l in (
         ("client_id", 80),
+        ("client_secret", 160),
         ("access_token", 4096),
         ("score_format", 40),
         ("last_sync_at", 40),
@@ -330,6 +333,7 @@ def mask_anilist_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "username": cfg.get("username", ""),
         "user_id": int(cfg.get("user_id") or 0),
         "has_client_id": bool(cfg.get("client_id")),
+        "has_client_secret": bool(cfg.get("client_secret")),
         "client_id": cfg.get("client_id", ""),
         "connected": bool(cfg.get("access_token")),
         "score_format": cfg.get("score_format", "POINT_10_DECIMAL"),
@@ -396,11 +400,85 @@ def get_anilist_sync_status() -> dict[str, Any]:
     }
 
 
-# -------------------- OAuth2 Token Connect / Test / Disconnect --------------------
+# -------------------- OAuth2 Token Connect / Exchange / Test / Disconnect --------------------
 
-def connect_with_token(access_token: str, *, client_id: str = "") -> dict[str, Any]:
-    """1 yıllık AniList OAuth2 Access Token'ını Viewer sorgusuyla doğrulayıp kaydeder."""
-    tok = str(access_token or "").strip()
+def _looks_like_jwt(tok: str) -> bool:
+    parts = str(tok or "").split(".")
+    return len(parts) == 3 and parts[0].startswith("eyJ") and len(tok) >= 80
+
+
+def exchange_authorization_code(
+    code: str,
+    *,
+    client_id: str = "",
+    client_secret: str = "",
+    redirect_uri: str = "",
+) -> dict[str, Any]:
+    """Authorization Code (PIN veya callback ?code=...) değerini AniList /api/v2/oauth/token ile 1 yıllık Access Token'a çevirir."""
+    cur = load_anilist_settings()
+    cid = str(client_id or cur.get("client_id") or "").strip()
+    csec = str(client_secret or cur.get("client_secret") or "").strip()
+    clean_code = re.sub(r"\s+", "", str(code or "").strip())
+    if "code=" in clean_code:
+        m = re.search(r"[?&#]code=([^&\s]+)", clean_code)
+        if m:
+            clean_code = urllib.parse.unquote(m.group(1)).strip()
+    if not cid or not csec:
+        raise ValueError("Authorization Code / PIN değişimi için Client ID ve Client Secret gereklidir.")
+    if not clean_code:
+        raise ValueError("Authorization Code boş olamaz.")
+
+    ruri = str(redirect_uri or "https://anilist.co/api/v2/oauth/pin").strip()
+    body = json.dumps(
+        {
+            "grant_type": "authorization_code",
+            "client_id": cid,
+            "client_secret": csec,
+            "redirect_uri": ruri,
+            "code": clean_code,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        ANILIST_OAUTH_TOKEN_URL,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": _user_agent(),
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            tok_data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        err_txt = exc.read().decode("utf-8", errors="replace")[:260]
+        raise ValueError(f"AniList kod değişimi başarısız (HTTP {exc.code}): {err_txt}") from exc
+
+    access_token = str(tok_data.get("access_token") or "").strip()
+    if not access_token:
+        raise ValueError("AniList token sunucusu access_token döndürmedi.")
+    return connect_with_token(access_token, client_id=cid, client_secret=csec)
+
+
+def connect_with_token(
+    access_token: str,
+    *,
+    client_id: str = "",
+    client_secret: str = "",
+    redirect_uri: str = "",
+) -> dict[str, Any]:
+    """1 yıllık AniList OAuth2 Access Token'ını (veya ?code=... / PIN'i) doğrulayıp kaydeder."""
+    raw_in = str(access_token or "").strip()
+    cur = load_anilist_settings()
+    cid = str(client_id or cur.get("client_id") or "").strip()
+    csec = str(client_secret or cur.get("client_secret") or "").strip()
+
+    # If user pasted an Authorization Code callback URL (?code=...), exchange automatically
+    if "code=" in raw_in and "access_token=" not in raw_in:
+        return exchange_authorization_code(raw_in, client_id=cid, client_secret=csec, redirect_uri=redirect_uri)
+
+    tok = raw_in
     # Allow pasting full redirect fragment URL like ...#access_token=...&token_type=Bearer
     if "access_token=" in tok:
         m = re.search(r"access_token=([^&\s]+)", tok)
@@ -408,10 +486,36 @@ def connect_with_token(access_token: str, *, client_id: str = "") -> dict[str, A
             tok = urllib.parse.unquote(m.group(1)).strip()
     if tok.lower().startswith("bearer "):
         tok = tok[7:].strip()
+    # Strip any accidental quotes, newlines, or internal whitespace from copy-paste
+    tok = re.sub(r"\s+", "", tok).strip("\"'")
+
     if not tok or len(tok) < 16:
         raise ValueError("Geçerli bir AniList Access Token yapıştırmalısın.")
 
-    data = _graphql_request(_VIEWER_QUERY, access_token=tok, timeout=15, max_retries=1)
+    # If it doesn't look like a JWT and client_secret is available, try exchanging it as an Auth Code/PIN first
+    if not _looks_like_jwt(tok) and cid and csec and len(tok) >= 24:
+        try:
+            return exchange_authorization_code(tok, client_id=cid, client_secret=csec, redirect_uri=redirect_uri)
+        except Exception:
+            pass
+
+    try:
+        data = _graphql_request(_VIEWER_QUERY, access_token=tok, timeout=15, max_retries=1)
+    except ValueError as exc:
+        if not _looks_like_jwt(tok):
+            app_logger.warning(
+                "anilist_sync",
+                f"AniList token format uyumsuzluğu: len={len(tok)}, jwt_parts={len(tok.split('.'))}",
+            )
+            raise ValueError(
+                "Yapıştırdığın değer geçerli bir AniList JWT Access Token değil "
+                "(muhtemelen Client Secret veya Authorization Code/PIN yapıştırdın). "
+                "AniList Developer sayfasında Redirect URL olarak uygulamanın Callback adresini "
+                "(http://127.0.0.1:47821/api/sync/anilist/callback) ekleyip 'AniList ile Tek Tıkla Bağlan' butonunu kullan "
+                "— veya /oauth/pin kodu kullanıyorsan Client Secret alanını da doldur."
+            ) from exc
+        raise
+
     viewer = data.get("Viewer") if isinstance(data, dict) else None
     if not isinstance(viewer, dict) or not viewer.get("id"):
         raise ValueError("AniList token doğrulanamadı (Viewer bilgisi alınamadı).")
@@ -424,11 +528,13 @@ def connect_with_token(access_token: str, *, client_id: str = "") -> dict[str, A
     patch: dict[str, Any] = {
         "access_token": tok,
         "user_id": uid,
-        "username": uname or load_anilist_settings().get("username", ""),
+        "username": uname or cur.get("username", ""),
         "score_format": sfmt,
     }
-    if str(client_id or "").strip():
-        patch["client_id"] = str(client_id).strip()
+    if cid:
+        patch["client_id"] = cid
+    if csec:
+        patch["client_secret"] = csec
     saved = save_anilist_settings(patch)
     app_logger.info("anilist_sync", f"AniList OAuth2 bağlandı: {uname} (#{uid})")
     return {
@@ -459,6 +565,7 @@ def disconnect_anilist(clear_client_id: bool = False) -> dict[str, Any]:
     }
     if clear_client_id:
         patch["client_id"] = ""
+        patch["client_secret"] = ""
     saved = save_anilist_settings(patch)
     app_logger.info("anilist_sync", "AniList OAuth2 bağlantısı kesildi.")
     return {"ok": True, "settings": mask_anilist_settings(saved)}

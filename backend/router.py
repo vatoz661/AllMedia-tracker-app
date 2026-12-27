@@ -26,7 +26,7 @@ from . import browsers, config, db, logger as app_logger, media_utils, template_
 from .services import anilist_sync, backup, calendar, cloud_backup, device_sync, dramas as dramas_svc, episodes, hltb as hltb_svc, hltb_sync, mal_sync, mangadex_sync, plugins, search, updater
 
 SERVER_REF: dict[str, Any] = {"httpd": None}
-ROUTER_REV: int = 259
+ROUTER_REV: int = 260
 SESSION_CSRF_TOKEN: str = secrets.token_urlsafe(24)
 _ALLOWED_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
@@ -336,7 +336,11 @@ class AppHandler(BaseHTTPRequestHandler):
             elif path == "/api/sync/mangadex/status":
                 self.send_json(mangadex_sync.get_mangadex_sync_status())
             elif path == "/api/sync/anilist/status":
-                self.send_json(anilist_sync.get_anilist_sync_status())
+                st = anilist_sync.get_anilist_sync_status()
+                st["callback_url"] = f"http://127.0.0.1:{self._server_port()}/api/sync/anilist/callback"
+                self.send_json(st)
+            elif path == "/api/sync/anilist/callback":
+                self._serve_anilist_oauth_callback()
             elif path == "/api/sync/hltb/export-csv":
                 res = hltb_sync.build_hltb_export_csv()
                 as_json = (qs.get("format", [""])[0] or "").strip().lower() == "json"
@@ -793,8 +797,10 @@ class AppHandler(BaseHTTPRequestHandler):
                 body = self.read_json_body()
                 self.send_json(
                     anilist_sync.connect_with_token(
-                        str(body.get("access_token") or ""),
+                        str(body.get("access_token") or body.get("code") or ""),
                         client_id=str(body.get("client_id") or ""),
+                        client_secret=str(body.get("client_secret") or ""),
+                        redirect_uri=str(body.get("redirect_uri") or f"http://127.0.0.1:{self._server_port()}/api/sync/anilist/callback"),
                     )
                 )
             elif path == "/api/sync/anilist/disconnect":
@@ -976,9 +982,12 @@ class AppHandler(BaseHTTPRequestHandler):
                     safe_patch = {
                         k: v for k, v in raw_cfg.items()
                         if k not in ("access_token",)
+                        and not (k == "client_secret" and not str(v or "").strip())
                     }
                     anilist_sync.save_anilist_settings(safe_patch)
-                self.send_json(anilist_sync.get_anilist_sync_status())
+                st = anilist_sync.get_anilist_sync_status()
+                st["callback_url"] = f"http://127.0.0.1:{self._server_port()}/api/sync/anilist/callback"
+                self.send_json(st)
             elif path.startswith("/api/gifs/"):
                 self.handle_update_gif(self._parse_id(path, "/api/gifs/"), self.read_json_body(), partial=False)
             elif path.startswith("/api/dramas/"):
@@ -1842,6 +1851,78 @@ class AppHandler(BaseHTTPRequestHandler):
         self.send_json(out)
 
     # -------------------- Plugin System Handlers --------------------
+
+    def _serve_anilist_oauth_callback(self) -> None:
+        """Implicit (#access_token=...) veya Authorization Code (?code=...) dönüşünü otomatik yakalayıp arka uca bağlar."""
+        cb_url = f"http://127.0.0.1:{self._server_port()}/api/sync/anilist/callback"
+        csrf_js = json.dumps(SESSION_CSRF_TOKEN)
+        cb_js = json.dumps(cb_url)
+        html_doc = f"""<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>AniList Bağlantısı — Medya Günlüğü</title>
+  <style>
+    body {{ font-family: 'Segoe UI', system-ui, sans-serif; background: #090d16; color: #f1f5f9; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }}
+    .box {{ max-width: 480px; width: 100%; background: #141d2f; border: 1px solid #334155; border-radius: 14px; padding: 24px; box-shadow: 0 18px 40px rgba(0,0,0,0.45); }}
+    h2 {{ margin: 0 0 10px; font-size: 18px; color: #38bdf8; }}
+    p {{ margin: 0; font-size: 14px; line-height: 1.5; color: #cbd5e1; }}
+    .ok {{ color: #34d399; font-weight: 600; }}
+    .err {{ color: #f87171; font-weight: 600; }}
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>AniList Bağlantısı</h2>
+    <p id="msg">AniList oturumu doğrulanıyor, lütfen bekle...</p>
+  </div>
+  <script>
+    (async () => {{
+      const msg = document.getElementById("msg");
+      const hashParams = new URLSearchParams((window.location.hash || "").replace(/^#/, ""));
+      const queryParams = new URLSearchParams(window.location.search || "");
+      const token = hashParams.get("access_token") || "";
+      const code = queryParams.get("code") || "";
+      const err = hashParams.get("error_description") || queryParams.get("error_description") || hashParams.get("error") || queryParams.get("error") || "";
+      if (err) {{
+        msg.className = "err";
+        msg.textContent = "AniList izin vermedi: " + err;
+        return;
+      }}
+      if (!token && !code) {{
+        msg.className = "err";
+        msg.textContent = "URL içinde access_token veya code bulunamadı. Uygulamadan tekrar 'AniList ile Tek Tıkla Bağlan' butonuna bas.";
+        return;
+      }}
+      try {{
+        const res = await fetch("/api/sync/anilist/connect", {{
+          method: "POST",
+          headers: {{
+            "Content-Type": "application/json",
+            "X-Medya-Token": {csrf_js}
+          }},
+          body: JSON.stringify({{
+            access_token: token,
+            code: code,
+            redirect_uri: {cb_js}
+          }})
+        }});
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+        msg.className = "ok";
+        msg.textContent = (data.message || "AniList hesabı bağlandı!") + " Bu sekmeyi kapatıp Medya Günlüğü'ne dönebilirsin.";
+        if (window.history && window.history.replaceState) {{
+          window.history.replaceState(null, "", "/api/sync/anilist/callback");
+        }}
+      }} catch (e) {{
+        msg.className = "err";
+        msg.textContent = "Bağlantı hatası: " + (e.message || e);
+      }}
+    }})();
+  </script>
+</body>
+</html>"""
+        self.send_bytes(html_doc.encode("utf-8"), "text/html; charset=utf-8", status=200)
 
     def _split_plugin_path(self, path: str) -> tuple[str, str]:
         rest = path.removeprefix("/api/plugins/").strip("/")
