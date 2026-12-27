@@ -1,0 +1,278 @@
+  <div class="modal-backdrop" id="dramaModal" aria-hidden="true">
+    <div class="modal-card modal-drama" role="dialog" aria-modal="true" aria-labelledby="dramaModalTitle">
+      <div class="modal-header">
+        <h2 id="dramaModalTitle"><i>local_fire_department</i> Yeni Drama / Skandal Dosyası</h2>
+        <button type="button" class="icon-btn" id="btnCloseDramaModal" title="Kapat (Esc)"><i>close</i></button>
+      </div>
+      <form id="dramaForm" class="modal-body">
+        <input type="hidden" id="dramaId" />
+        <input type="hidden" id="dramaSeverity" value="3" />
+
+        <div class="yt-url-fetch-box">
+          <label for="dramaYtQuickUrl">Opsiyonel: YouTube Videosundan Otomatik Başlık &amp; Kapak Çek</label>
+          <div class="online-search-row">
+            <input type="url" id="dramaYtQuickUrl" class="text-input text-sm" placeholder="https://www.youtube.com/watch?v=... (boş bırakabilirsin)" />
+            <button type="button" class="btn-secondary btn-sm" id="btnDramaYtFetch"><i>play_arrow</i> Çek</button>
+          </div>
+        </div>
+
+        <div class="drama-modal-layout">
+          <div class="drama-cover-col">
+            <div class="drama-cover-preview" id="dramaCoverBox">
+              <div class="cover-placeholder" id="dramaCoverPh">
+                <span style="font-size:30px"><i>local_fire_department</i></span>
+                <span>Kapak Görseli<br/><small>Seç veya Ctrl+V yapıştır</small></span>
+              </div>
+              <img id="dramaCoverImg" alt="Drama kapak" style="display:none" />
+            </div>
+            <label class="btn-secondary btn-sm file-btn full-w">
+              <i>image</i> PC'den Görsel Seç
+              <input type="file" id="dramaCoverFile" accept="image/*" hidden />
+            </label>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="text" id="dramaCoverUrl" class="text-input text-sm grow" placeholder="Görsel URL..." />
+              <button type="button" class="btn-ghost btn-xs" id="btnDramaClearCover" title="Temizle"><i>close</i></button>
+            </div>
+          </div>
+
+          <div class="form-fields">
+            <div class="form-group">
+              <label for="dramaTitle">Drama / Olay Başlığı *</label>
+              <input type="text" id="dramaTitle" class="text-input" required placeholder="Örn: X Kanalı Sponsorluk Skandalı, Y Stüdyosu Krizi..." />
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="dramaPlatform">Platform / Alan</label>
+                <select id="dramaPlatform" class="select-input">
+                  <option value="youtube">YouTube</option>
+                  <option value="twitch">Twitch / Kick</option>
+                  <option value="gaming">Oyun Sektörü</option>
+                  <option value="anime">Anime / Manga</option>
+                  <option value="twitter">X / Sosyal</option>
+                  <option value="tech">Teknoloji</option>
+                  <option value="music">Müzik / Sanat</option>
+                  <option value="general">Genel</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="dramaStatus">Genel Durum</label>
+                <select id="dramaStatus" class="select-input">
+                  <option value="ongoing">Devam Ediyor</option>
+                  <option value="cooled">Duruldu</option>
+                  <option value="resolved">Sonuçlandı</option>
+                  <option value="forgotten">Unutuldu</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-with-action">
+                <label>Şiddet / Kaos Seviyesi (1–5)</label>
+                <span id="dramaSeverityLabel" style="font-size:12px;color:#fb923c;font-weight:700">3/5 — Büyük Drama</span>
+              </div>
+              <div class="drama-sev-picker" id="dramaSeverityPicker">
+                <button type="button" class="sev-btn active" data-sev="1" title="1/5 Hafif Tartışma"><i>local_fire_department</i> 1</button>
+                <button type="button" class="sev-btn active" data-sev="2" title="2/5 Dikkat Çeken"><i>local_fire_department</i> 2</button>
+                <button type="button" class="sev-btn active selected" data-sev="3" title="3/5 Büyük Drama"><i>local_fire_department</i> 3</button>
+                <button type="button" class="sev-btn" data-sev="4" title="4/5 Ağır Skandal"><i>local_fire_department</i> 4</button>
+                <button type="button" class="sev-btn" data-sev="5" title="5/5 Tarihi Kaos"><i>local_fire_department</i> 5</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="dramaParties">Taraflar / Kişiler / Kanallar (virgülle ayır)</label>
+              <input type="text" id="dramaParties" class="text-input" placeholder="Örn: Kanal A, Kanal B, X Şirketi..." />
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-with-action">
+                  <label for="dramaStartDate">Başlangıç Tarihi</label>
+                  <button type="button" class="link-btn" data-today="dramaStartDate">Bugün</button>
+                </div>
+                <input type="date" id="dramaStartDate" class="text-input" />
+              </div>
+              <div class="form-group">
+                <div class="label-with-action">
+                  <label for="dramaEndDate">Kapanış Tarihi (Ops.)</label>
+                  <button type="button" class="link-btn" data-today="dramaEndDate">Bugün</button>
+                </div>
+                <input type="date" id="dramaEndDate" class="text-input" />
+              </div>
+            </div>
+
+            <div class="form-row-2 align-center">
+              <div class="form-group">
+                <label for="dramaTags">Etiketler (virgülle ayır)</label>
+                <input type="text" id="dramaTags" class="text-input" placeholder="Örn: Özür Videosu, Dava, Boykot..." />
+              </div>
+              <div class="form-group">
+                <label>&nbsp;</label>
+                <label class="checkbox-pill">
+                  <input type="checkbox" id="dramaFavorite" />
+                  <span><i>star</i> Öne Çıkan / Favori</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="dramaSummary">Kısa Özet / Arka Plan</label>
+              <textarea id="dramaSummary" class="textarea-input" rows="3" placeholder="Bu olay kısaca ne hakkında? Neden gündem oldu?"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-danger-outline" id="btnDeleteDramaModal" style="display:none"><i>delete</i> Dosyayı Sil</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" id="btnCancelDramaModal">Vazgeç</button>
+            <button type="submit" class="btn-primary"><i>save</i> Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- DRAMA EVENT (TIMELINE STEP) MODAL -->
+  <div class="modal-backdrop" id="dramaEventModal" aria-hidden="true">
+    <div class="modal-card modal-drama-ev" role="dialog" aria-modal="true" aria-labelledby="dramaEventModalTitle">
+      <div class="modal-header">
+        <h2 id="dramaEventModalTitle"><i>add</i> Yeni Gelişme / Olay Adımı</h2>
+        <button type="button" class="icon-btn" id="btnCloseDramaEventModal" title="Kapat (Esc)"><i>close</i></button>
+      </div>
+      <form id="dramaEventForm" class="modal-body">
+        <div class="form-group">
+          <label>Olay Aşaması *</label>
+          <div class="drama-stage-chips-grid" id="dramaEvStagePicker"></div>
+          <small id="dramaEvStageHint" class="drama-stage-hint"></small>
+        </div>
+
+        <div class="yt-url-fetch-box">
+          <label for="dramaEvYtUrl"><i>bolt</i> YouTube Hızlı Çekici (Özür videosu, açıklama veya haber videosu linki yapıştır)</label>
+          <div class="online-search-row">
+            <input type="url" id="dramaEvYtUrl" class="text-input text-sm" placeholder="https://www.youtube.com/watch?v=... veya https://youtu.be/..." />
+            <button type="button" class="btn-secondary btn-sm" id="btnDramaEvYtFetch"><i>bolt</i> Bilgileri Çek</button>
+          </div>
+          <small style="color:var(--text-dim)">Başlığı (boşsa), kaynak linkini ve HD kapak görselini tek tıkla bu gelişmeye ekler.</small>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="dramaEvTitle">Gelişme Başlığı *</label>
+            <input type="text" id="dramaEvTitle" class="text-input" required placeholder="Örn: 40 Dakikalık Özür Videosu Yayınlandı..." />
+          </div>
+          <div class="form-group">
+            <div class="label-with-action">
+              <label for="dramaEvDate">Olay Tarihi</label>
+              <button type="button" class="link-btn" data-today="dramaEvDate">Bugün</button>
+            </div>
+            <input type="date" id="dramaEvDate" class="text-input" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="dramaEvDesc">Detaylar / Notlar (YouTube linki varsa 04:20 gibi zaman damgaları tıklanabilir olur)</label>
+          <textarea id="dramaEvDesc" class="textarea-input" rows="4" placeholder="Ne oldu, kim ne dedi, topluluk nasıl tepki verdi..."></textarea>
+        </div>
+
+        <!-- Related Library / YouTube Entry Linker -->
+        <div class="form-group drama-sub-box">
+          <label for="dramaEvRelatedEntry"><i>link</i> Kütüphaneden / YouTube Arşivinden Kayıt Bağla (Opsiyonel)</label>
+          <div class="form-row-2">
+            <input type="text" id="dramaEvRelatedSearch" class="text-input text-sm" placeholder="Kayıt filtrele (ör. Özür Videosu)..." />
+            <select id="dramaEvRelatedEntry" class="select-input text-sm">
+              <option value="">— Bağlı kayıt yok —</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Multiple Source Links -->
+        <div class="form-group drama-sub-box">
+          <label><i>public</i> Kaynak Linkleri (Çoklu — Haber, Tweet, Reddit, Video)</label>
+          <div class="drama-src-add-row">
+            <input type="url" id="dramaEvSrcUrl" class="text-input text-sm grow" placeholder="https://..." />
+            <input type="text" id="dramaEvSrcLabel" class="text-input text-sm" style="max-width:190px" placeholder="Etiket (ör. X Gönderisi)" />
+            <button type="button" class="btn-secondary btn-sm" id="btnDramaEvAddSource">+ Ekle</button>
+          </div>
+          <div class="drama-src-edit-list" id="dramaEvSourcesList"></div>
+        </div>
+
+        <!-- Multiple Screenshots / Evidence -->
+        <div class="form-group drama-sub-box">
+          <div class="label-with-action">
+            <label><i>photo_camera</i> Ekran Görüntüleri &amp; Kanıtlar (Çoklu — PC'den seç veya doğrudan Ctrl+V yapıştır)</label>
+            <label class="btn-secondary btn-xs file-btn">
+              + Dosya Seç
+              <input type="file" id="dramaEvSsFile" accept="image/*" multiple hidden />
+            </label>
+          </div>
+          <div class="drama-src-add-row">
+            <input type="text" id="dramaEvSsUrl" class="text-input text-sm grow" placeholder="Görsel URL yapıştır (opsiyonel)..." />
+            <button type="button" class="btn-secondary btn-xs" id="btnDramaEvAddSsUrl">+ URL Ekle</button>
+          </div>
+          <div class="drama-ss-edit-grid" id="dramaEvScreenshotsList"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-danger-outline" id="btnDeleteDramaEvModal" style="display:none"><i>delete</i> Sil</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" id="btnCancelDramaEventModal">Vazgeç</button>
+            <button type="submit" class="btn-primary"><i>save</i> Gelişmeyi Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN SCREENSHOT LIGHTBOX -->
+  <div class="modal-backdrop drama-lightbox-backdrop" id="dramaLightbox" aria-hidden="true">
+    <div class="drama-lightbox-inner" role="dialog" aria-modal="true">
+      <button type="button" class="icon-btn drama-lightbox-close" id="btnCloseLightbox" title="Kapat (Esc)"><i>close</i></button>
+      <div class="drama-lightbox-stage">
+        <button type="button" class="icon-btn drama-lb-nav" id="btnLightboxPrev" title="Önceki">‹</button>
+        <img id="dramaLightboxImg" alt="Ekran görüntüsü" />
+        <button type="button" class="icon-btn drama-lb-nav" id="btnLightboxNext" title="Sonraki">›</button>
+      </div>
+      <div class="drama-lightbox-footer">
+        <span id="dramaLightboxCaption"></span>
+        <span id="dramaLightboxCounter" style="color:var(--text-dim);font-size:12px"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- QUICK TIER ASSIGN POPOVER -->
+  <div class="quick-tier-popover" id="quickTierPopover" style="display:none">
+    <div class="qtp-title" id="qtpTitle">Kademe Seç</div>
+    <div class="qtp-buttons" id="qtpButtons"></div>
+  </div>
+
+  <!-- SEARCH ENGINE POPOVER -->
+  <div class="search-engine-popover" id="searchEnginePopover" style="display:none">
+    <div class="sep-header">
+      <span class="sep-title" id="sepTitle">Dışarıda Ara</span>
+      <button type="button" class="link-btn" id="sepCustomizeBtn"><i>settings</i> Ayarla</button>
+    </div>
+    <div class="sep-list" id="sepList"></div>
+  </div>
+
+  <!-- MOBILE BOTTOM NAV (Android & Phones <= 820px) -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Mobil Gezinme">
+    <button type="button" class="mbn-btn active" data-mbn-view="dashboard">
+      <span class="mbn-ico"><i>home</i></span><span class="mbn-lbl">Özet</span>
+    </button>
+    <button type="button" class="mbn-btn" data-mbn-view="library">
+      <span class="mbn-ico"><i>folder_copy</i></span><span class="mbn-lbl">Kütüphane</span>
+    </button>
+    <button type="button" class="mbn-btn mbn-add" id="btnMobileAdd" aria-label="Yeni Kayıt Ekle">
+      <span class="mbn-ico">＋</span><span class="mbn-lbl">Ekle</span>
+    </button>
+    <button type="button" class="mbn-btn" data-mbn-view="calendar">
+      <span class="mbn-ico"><i>calendar_month</i></span><span class="mbn-lbl">Takvim</span>
+    </button>
+    <button type="button" class="mbn-btn" id="btnMobileDrawer" aria-label="Menü">
+      <span class="mbn-ico"><i>menu</i></span><span class="mbn-lbl">Menü</span>
+    </button>
+  </nav>
+
+  <!-- PLUGIN SECURITY TRUST & CODE INSPECTION MODAL -->

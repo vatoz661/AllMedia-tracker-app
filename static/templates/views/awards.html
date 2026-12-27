@@ -1,0 +1,46 @@
+      <section class="view" id="view-awards">
+        <div class="awards-hero panel">
+          <div class="awards-hero-top">
+            <div class="awards-list-controls">
+              <div class="field-inline">
+                <label for="awardsListSelect">Ödül Listesi</label>
+                <div class="inline-row">
+                  <select id="awardsListSelect" class="select-input"></select>
+                  <button type="button" class="btn-secondary btn-sm" id="btnNewAwardList" title="Yeni özel ödül listesi oluştur">+ Yeni Liste</button>
+                  <button type="button" class="btn-danger-outline btn-sm" id="btnDeleteAwardList" style="display:none" title="Bu özel listeyi sil"><i>delete</i></button>
+                </div>
+              </div>
+              <div class="field-inline grow">
+                <label for="awardsTitleInput">Tören / Liste Başlığı</label>
+                <input type="text" id="awardsTitleInput" class="text-input" placeholder="Örn: 2026 Kişisel Medya Ödüllerim" />
+              </div>
+              <div class="field-inline grow">
+                <label for="awardsSubtitleInput">Alt Başlık (Opsiyonel)</label>
+                <input type="text" id="awardsSubtitleInput" class="text-input" placeholder="Örn: Yılın en unutulmaz oyun, film, dizi ve animeleri" />
+              </div>
+            </div>
+
+            <div class="awards-actions">
+              <button type="button" class="btn-gold" id="btnAddAwardCategory">+ Yeni Başlık Ekle</button>
+              <select id="awardsTemplateSelect" class="select-input" title="Hazır başlık şablonu ekle">
+                <option value="">Hazır Şablon Ekle...</option>
+                <option value="mixed">Genel Medya Ödülleri (8 Başlık)</option>
+                <option value="game_awards">Game Awards Tarzı (8 Başlık)</option>
+                <option value="anime_manga">Anime & Manga Ödülleri (6 Başlık)</option>
+                <option value="fun_personal">Eğlenceli & Kişisel Ödüller (6 Başlık)</option>
+                <option value="drama_year">Drama & Skandal Ödülleri (5 Başlık)</option>
+              </select>
+              <button type="button" class="btn-primary btn-sm" id="btnAwardsExportPng"><i>photo_camera</i> Ödül Afişi (PNG)</button>
+            </div>
+          </div>
+
+          <div class="tier-hint">
+            <span>Kendi istediğin ödül başlıklarını ekle, her başlığa kütüphanenden <strong>Kazanan</strong> (ve istersen <strong>Adaylar</strong>) seç, sırasını ayarla ve afiş olarak indir.</span>
+            <span class="save-indicator" id="awardsSaveState">Hazır</span>
+          </div>
+        </div>
+
+        <div class="awards-grid" id="awardsGrid"></div>
+      </section>
+
+      <!-- VIEW: YOUTUBE ARCHIVE (16:9 THUMBNAILS + TIMESTAMPS) -->

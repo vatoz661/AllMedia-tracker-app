@@ -943,6 +943,11 @@ def sanitize_app_preferences(raw: Any) -> dict[str, Any]:
     fscale = str(raw.get("font_scale") or cfg["font_scale"]).strip().lower()
     cfg["font_scale"] = fscale if fscale in ("small", "normal", "large") else "normal"
 
+    lay = str(raw.get("layout_mode") or cfg["layout_mode"]).strip().lower()
+    cfg["layout_mode"] = lay if lay in ("auto", "compact", "wide") else "auto"
+
+    cfg["auto_mini_sidebar"] = bool(raw.get("auto_mini_sidebar", cfg["auto_mini_sidebar"]))
+
     cfg["reduce_motion"] = bool(raw.get("reduce_motion", cfg["reduce_motion"]))
 
     sview = str(raw.get("startup_view") or cfg["startup_view"]).strip().lower()

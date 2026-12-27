@@ -1,0 +1,30 @@
+            <div class="settings-pane" id="settings-pane-search" data-settings-pane="search">
+              <div class="settings-pane-head">
+                <div>
+                  <h2><i>search_gear</i> Kategoriye Özel Arama Motorları</h2>
+                  <p class="panel-sub">Her kategori için kendi arama URL şablonlarını yönet — kayıt adı yerine <code>%s</code> yaz (örn. <code>https://mangadex.org/titles?q=%s</code>)</p>
+                </div>
+                <button type="button" class="btn-ghost btn-sm" id="btnResetSearchEngines">↺ Varsayılana Döndür</button>
+              </div>
+
+              <div class="panel search-engines-panel">
+                <div class="se-cat-tabs" id="seCatTabs">
+                  <button type="button" class="pill active" data-se-cat="game"><i class="nav-icon">stadia_controller</i> Oyunlar</button>
+                  <button type="button" class="pill" data-se-cat="movie"><i class="nav-icon">movie</i> Filmler</button>
+                  <button type="button" class="pill" data-se-cat="series"><i class="nav-icon">tv</i> Diziler</button>
+                  <button type="button" class="pill" data-se-cat="anime"><i class="nav-icon">okonomiyaki</i> Animeler</button>
+                  <button type="button" class="pill" data-se-cat="manga"><i class="nav-icon">comic_bubble</i> Mangalar</button>
+                  <button type="button" class="pill" data-se-cat="book"><i class="nav-icon">book_2</i> Kitaplar</button>
+                </div>
+
+                <div class="se-list" id="seList"></div>
+
+                <form class="se-add-form" id="seAddForm">
+                  <input type="text" id="seNewName" class="text-input" placeholder="Site adı (örn: MangaDex)" maxlength="60" />
+                  <input type="text" id="seNewUrl" class="text-input grow" placeholder="URL şablonu (örn: https://mangadex.org/titles?q=%s)" required />
+                  <button type="submit" class="btn-primary btn-sm"><i>add</i> Ekle</button>
+                </form>
+              </div>
+            </div>
+
+            <!-- PANE 4: BROWSER, WINDOW & APP CONTROL -->

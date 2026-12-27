@@ -1,13 +1,14 @@
 {
   "id": "activity-journal",
   "name": "Otomatik Aktivite Günlüğü & Rapor",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "min_app_version": "2.5.0",
   "author": "Medya Günlüğü",
-  "icon": "📓",
+  "icon": "history_edu",
   "type": "python",
   "entry": "main.py",
   "frontend_entry": "ui.js",
-  "description": "Eklenen, güncellenen, silinen tüm kayıtları ve MAL eşitlemelerini otomatik günlüğe işler; üst bara tek tık özet raporu butonu ekler.",
+  "description": "Eklenen, güncellenen, silinen kayıtları, bölüm/drama/takvim olaylarını ve MAL/HLTB/Cihaz eşitlemelerini otomatik günlüğe işler; üst bara tek tık özet raporu butonu ekler.",
   "config_schema": [
     {
       "key": "track_updates",

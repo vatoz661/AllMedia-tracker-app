@@ -1,0 +1,92 @@
+      <section class="view" id="view-calendar">
+        <!-- Top: GitHub-style Yearly Activity Heatmap -->
+        <div class="panel cal-heatmap-panel">
+          <div class="cal-heatmap-top">
+            <div>
+              <h2 id="calHeatmapHeading"><i>fire_check</i> Yıllık Tüketim Isı Haritası</h2>
+              <p class="panel-sub">Her kare bir günü gösterir: yeşil tonları tükettiğin içerik yoğunluğunu, turuncu nokta ise o günkü çıkış/hatırlatıcıyı belirtir.</p>
+            </div>
+            <div class="cal-top-actions">
+              <select id="calYearSelect" class="select-input"></select>
+              <button type="button" class="btn-primary btn-sm" id="btnNewCalEvent">+ Çıkış / Hatırlatıcı Ekle</button>
+            </div>
+          </div>
+
+          <div class="cal-stats-row" id="calStatsRow"></div>
+
+          <div class="gh-heatmap-scroll">
+            <div class="gh-heatmap-wrap" id="ghHeatmapWrap"></div>
+          </div>
+
+          <div class="cal-heatmap-legend">
+            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+              <span class="leg-item"><span class="cal-dot-ring"></span> Yaklaşan çıkış / hatırlatıcı</span>
+              <span class="leg-item"><span class="cal-dot-ring high"></span> Çok beklenen çıkış</span>
+              <span class="leg-item"><span class="cal-dot-ring drama"></span> Drama / Skandal gelişmesi</span>
+            </div>
+            <div class="gh-legend-scale">
+              <span>Az</span>
+              <i class="gh-cell lvl-0"></i>
+              <i class="gh-cell lvl-1"></i>
+              <i class="gh-cell lvl-2"></i>
+              <i class="gh-cell lvl-3"></i>
+              <i class="gh-cell lvl-4"></i>
+              <span>Yoğun</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom 2 Columns: Monthly Calendar + Selected Day & Upcoming -->
+        <div class="cal-lower-grid">
+          <div class="panel cal-month-panel">
+            <div class="cal-month-nav">
+              <div class="cal-month-controls">
+                <button type="button" class="icon-btn" id="btnCalPrevMonth" title="Önceki Ay">‹</button>
+                <h2 id="calMonthLabel">Aralık 2026</h2>
+                <button type="button" class="icon-btn" id="btnCalNextMonth" title="Sonraki Ay">›</button>
+              </div>
+              <button type="button" class="btn-secondary btn-xs" id="btnCalToday">Bugün</button>
+            </div>
+
+            <div class="cal-weekdays">
+              <span>Pzt</span><span>Sal</span><span>Çar</span><span>Per</span><span>Cum</span><span>Cmt</span><span>Paz</span>
+            </div>
+            <div class="cal-days-grid" id="calDaysGrid"></div>
+          </div>
+
+          <div class="cal-side-col">
+            <div class="panel cal-day-detail">
+              <div class="panel-header" style="margin-bottom:10px">
+                <div>
+                  <h2 id="calSelectedDayTitle">Seçili Gün</h2>
+                  <p class="panel-sub" id="calSelectedDaySub">Bir güne tıklayarak detayları gör</p>
+                </div>
+                <button type="button" class="btn-secondary btn-xs" id="btnAddEventOnSelectedDay">+ Bu Güne Ekle</button>
+              </div>
+              <div class="cal-day-content" id="calDayContent"></div>
+            </div>
+
+            <div class="panel cal-upcoming-panel">
+              <div class="panel-header" style="margin-bottom:8px">
+                <div>
+                  <h2><i>notifications</i> Yaklaşan Çıkışlar & Planlananlar</h2>
+                  <p class="panel-sub">Gelecek oyun, film, dizi, anime ve bölüm yayınları</p>
+                </div>
+                <select id="calUpcomingSort" class="select-input text-sm" title="Yaklaşanları Sırala">
+                  <option value="date">Tarihe Göre</option>
+                  <option value="priority">Heyecana Göre</option>
+                </select>
+              </div>
+              <div class="cal-upcoming-filters" id="calUpcomingFilterPills">
+                <button type="button" class="pill active" data-up-prio="all">Tümü</button>
+                <button type="button" class="pill" data-up-prio="high">Çok Bekliyorum</button>
+                <button type="button" class="pill" data-up-prio="medium">İlgimi Çekiyor</button>
+                <button type="button" class="pill" data-up-prio="low">Belki</button>
+              </div>
+              <div class="cal-upcoming-list" id="calUpcomingList"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: TIER LIST -->

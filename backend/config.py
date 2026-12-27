@@ -234,6 +234,8 @@ DEFAULT_APP_PREFERENCES = {
     "theme": "dark",                 # "dark" | "oled" | "light"
     "card_density": "normal",        # "compact" | "normal" | "comfortable"
     "font_scale": "normal",          # "small" | "normal" | "large"
+    "layout_mode": "auto",           # "auto" | "compact" | "wide"
+    "auto_mini_sidebar": True,       # True | False
     "reduce_motion": False,          # True | False
     "startup_view": "dashboard",     # "dashboard" | "library" | "calendar" | "dramas" | "youtube"
     "default_library_mode": "grid",  # "grid" | "table"

@@ -8,6 +8,7 @@ import {
   openExternalUrlRaw, renderTimestampNotesHtml, parseTagsList, appendQuickTag, actions,
 } from "./core.js";
 import { GridRecyclerView, debounce } from "./recycler.js";
+import { EmptyState } from "./ui.js";
 
 let ytRecycler = null;
 
@@ -23,19 +24,19 @@ function renderYtCardHtml(v) {
       <div class="yt-thumb-wrap">
         ${v.cover_url
           ? `<img src="${esc(resolveCoverSrc(v.cover_url))}" alt="${esc(v.title)}" loading="lazy" decoding="async" />`
-          : `<div class="gen-poster" style="background:${posterGradient(v)}"><div class="gen-poster-top"><span>▶️</span></div><div class="gen-poster-title">${esc(v.title)}</div></div>`}
+          : `<div class="gen-poster" style="background:${posterGradient(v)}"><div class="gen-poster-top"><span><i>play_arrow</i></span></div><div class="gen-poster-title">${esc(v.title)}</div></div>`}
         <div class="poster-badges-top">
-          <span class="cat-tag" style="border-color:rgba(239,68,68,0.5)">▶️ YouTube</span>
+          <span class="cat-tag" style="border-color:rgba(239,68,68,0.5)"><i>play_arrow</i> YouTube</span>
           ${v.rating > 0 ? `<span class="rating-badge">★ ${formatNumber(v.rating)}</span>` : ""}
         </div>
-        ${v.source_url ? `<button type="button" class="yt-play-open" data-yt-open="${esc(v.source_url)}" title="YouTube'da Aç">▶ İzle ↗</button>` : ""}
+        ${v.source_url ? `<button type="button" class="yt-play-open" data-yt-open="${esc(v.source_url)}" title="YouTube'da Aç"><i>play_arrow</i> İzle ↗</button>` : ""}
         <button type="button" class="poster-fav-btn ${v.favorite ? "is-fav" : ""}" data-fav-id="${v.id}" title="Favori">★</button>
       </div>
       <div class="yt-card-body">
         <div class="yt-card-title">${esc(v.title)}</div>
         <div class="yt-card-meta">
-          ${v.platform_meta ? `<span>📺 ${esc(v.platform_meta)}</span>` : ""}
-          ${refDate ? `<span>📅 ${formatDateTR(refDate)}</span>` : ""}
+          ${v.platform_meta ? `<span><i>tv</i> ${esc(v.platform_meta)}</span>` : ""}
+          ${refDate ? `<span><i>calendar_month</i> ${formatDateTR(refDate)}</span>` : ""}
         </div>
         ${tags.length ? `<div class="yt-tags-row">${tags.map((t) => `<span class="mini-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
         ${v.notes ? `<div class="yt-notes-box">${renderTimestampNotesHtml(v.notes, v.source_url)}</div>` : ""}
@@ -94,15 +95,12 @@ function renderYoutubeView() {
   if (!list.length) {
     pauseYoutubeRecycler();
     grid.className = "yt-grid";
-    grid.innerHTML = `
-      <div class="empty-state">
-        <div class="empty-icon">▶️</div>
-        <h3>${allYt.length ? "Filtrelere uyan video yok" : "YouTube arşivin henüz boş"}</h3>
-        <p>Sevdiğin video essay, inceleme, müzik veya komik videoların linkini yapıştır; başlık, kanal ve 16:9 thumbnail otomatik çekilsin!</p>
-        <div class="empty-actions">
-          <button type="button" class="btn-primary" id="ytEmptyAdd">+ İlk YouTube Videosunu Ekle</button>
-        </div>
-      </div>`;
+    grid.innerHTML = EmptyState({
+      iconName: "smart_display",
+      title: allYt.length ? "Filtrelere uyan video yok" : "YouTube arşivin henüz boş",
+      subtitle: "Sevdiğin video essay, inceleme, müzik veya komik videoların linkini yapıştır; başlık, kanal ve 16:9 thumbnail otomatik çekilsin!",
+      actionHtml: `<button type="button" class="btn-primary" id="ytEmptyAdd"><i>add</i> İlk YouTube Videosunu Ekle</button>`,
+    });
     $("#ytEmptyAdd")?.addEventListener("click", () => openYoutubeModal());
     return;
   }
@@ -141,7 +139,7 @@ function openYoutubeModal(entry = null) {
   state.editingYtId = entry ? entry.id : null;
   $("#ytForm").reset();
   if (entry) {
-    $("#ytModalTitle").textContent = "✏️ YouTube Videosunu Düzenle";
+    $("#ytModalTitle").textContent = "YouTube Videosunu Düzenle";
     $("#ytId").value = entry.id;
     $("#ytExtId").value = entry.external_id || "";
     $("#ytUrlInput").value = entry.source_url || "";
@@ -157,7 +155,7 @@ function openYoutubeModal(entry = null) {
     updateYtThumbPreview(entry.cover_url || "");
     $("#btnDeleteYt").style.display = "inline-flex";
   } else {
-    $("#ytModalTitle").textContent = "▶️ YouTube Videosu Ekle";
+    $("#ytModalTitle").textContent = "YouTube Videosu Ekle";
     $("#ytId").value = "";
     $("#ytExtId").value = "";
     $("#ytDate").value = todayStr();
@@ -185,7 +183,7 @@ async function resolveYoutubeFromModal() {
   }
   const btn = $("#btnYtResolve");
   btn.disabled = true;
-  btn.textContent = "⏳ Çekiliyor...";
+  btn.textContent = "Çekiliyor...";
   try {
     const info = await api("/api/youtube/resolve", {
       method: "POST",
@@ -204,7 +202,7 @@ async function resolveYoutubeFromModal() {
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "🌐 Bilgileri Çek";
+    btn.textContent = "Bilgileri Çek";
   }
 }
 
@@ -239,7 +237,7 @@ async function saveYoutubeFromModal(ev) {
       toast("YouTube kaydı güncellendi ✓", "success");
     } else {
       await api("/api/entries", { method: "POST", body: JSON.stringify(payload) });
-      toast("YouTube videosu arşive eklendi ▶️", "success");
+      toast("YouTube videosu arşive eklendi", "success");
     }
     closeYoutubeModal();
     await actions.loadEntries();

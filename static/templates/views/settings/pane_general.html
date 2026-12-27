@@ -1,0 +1,149 @@
+            <div class="settings-pane active" id="settings-pane-general" data-settings-pane="general">
+              <div class="settings-pane-head">
+                <div>
+                  <h2><i>dashboard</i> Genel &amp; Görünüm Ayarları</h2>
+                  <p class="panel-sub">Uygulama dili, görsel tema, kart yoğunluğu, açılış ekranı ve tarih/puan biçimleri</p>
+                </div>
+                <button type="button" class="btn-ghost btn-sm" id="btnResetAppPrefs">↺ Varsayılan Ayarlara Dön</button>
+              </div>
+
+              <div class="settings-stack">
+                <!-- Language Card -->
+                <div class="panel settings-card">
+                  <h3><i class="snav-icon">language</i> Uygulama Dili (Language)</h3>
+                  <p class="panel-sub" style="margin-bottom:10px">Arayüz dili anında değişir; kendi girdiğin eser başlıkları ve notlara dokunulmaz.</p>
+                  <div class="pref-choice-grid cols-2" id="prefLangPicker">
+                    <button type="button" class="pref-choice-btn active" data-pref-lang="tr"><i>translate</i> Türkçe</button>
+                    <button type="button" class="pref-choice-btn" data-pref-lang="en"><i>translate</i> English</button>
+                  </div>
+                </div>
+
+                <!-- Theme, Density & Typography -->
+                <div class="panel settings-card">
+                  <h3><i class="snav-icon">palette</i> Görünüm &amp; Tema</h3>
+                  <div class="form-group" style="margin-top:8px">
+                    <label>Tema Modu</label>
+                    <div class="pref-choice-grid" id="prefThemePicker">
+                      <button type="button" class="pref-choice-btn active" data-pref-theme="dark"><i>dark_mode</i> Koyu</button>
+                      <button type="button" class="pref-choice-btn" data-pref-theme="oled"><i>brightness_empty</i> Gece OLED</button>
+                      <button type="button" class="pref-choice-btn" data-pref-theme="light"><i>light_mode</i> Açık</button>
+                    </div>
+                  </div>
+                  <div class="settings-grid-2" style="margin-top:10px">
+                    <div class="form-group">
+                      <label>Kart Yoğunluğu</label>
+                      <div class="pref-choice-grid" id="prefDensityPicker">
+                        <button type="button" class="pref-choice-btn" data-pref-density="compact">Kompakt</button>
+                        <button type="button" class="pref-choice-btn active" data-pref-density="normal">Normal</button>
+                        <button type="button" class="pref-choice-btn" data-pref-density="comfortable">Geniş</button>
+                      </div>
+                    </div>
+                    <div class="form-group">
+                      <label>Yazı Boyutu</label>
+                      <div class="pref-choice-grid" id="prefFontScalePicker">
+                        <button type="button" class="pref-choice-btn" data-pref-font="small">Küçük</button>
+                        <button type="button" class="pref-choice-btn active" data-pref-font="normal">Normal</button>
+                        <button type="button" class="pref-choice-btn" data-pref-font="large">Büyük</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="form-group" style="margin-top:10px">
+                    <label>Ekran &amp; Uyumluluk Modu</label>
+                    <div class="pref-choice-grid" id="prefLayoutModePicker">
+                      <button type="button" class="pref-choice-btn active" data-pref-layout="auto"><i>devices</i> Otomatik</button>
+                      <button type="button" class="pref-choice-btn" data-pref-layout="compact"><i>laptop_mac</i> Küçük Ekran / DPI</button>
+                      <button type="button" class="pref-choice-btn" data-pref-layout="wide"><i>desktop_windows</i> Tam Genişlik (2K/4K)</button>
+                    </div>
+                  </div>
+                  <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+                    <label class="w-inline-check">
+                      <input type="checkbox" id="prefAutoMiniSidebar" checked />
+                      <span><i>dock_to_left</i> Dar pencerede kenar çubuğunu otomatik mini moda al</span>
+                    </label>
+                    <label class="w-inline-check">
+                      <input type="checkbox" id="prefReduceMotion" />
+                      <span><i>animation</i> Animasyonları azalt (Düşük hareket)</span>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Startup & Library Defaults + Format & Behavior -->
+                <div class="settings-grid-2">
+                  <div class="panel settings-card">
+                    <h3><i>rocket_launch</i> Başlangıç &amp; Varsayılanlar</h3>
+                    <div class="form-group" style="margin-top:8px">
+                      <label for="prefStartupView">Uygulama Açılış Sayfası</label>
+                      <select id="prefStartupView" class="select-input">
+                        <option value="dashboard">Genel Bakış</option>
+                        <option value="library">Tüm Kütüphane</option>
+                        <option value="calendar">Takvim &amp; Isı Haritası</option>
+                        <option value="dramas">Drama &amp; Skandal</option>
+                        <option value="youtube">YouTube Arşivi</option>
+                      </select>
+                    </div>
+                    <div class="form-group" style="margin-top:8px">
+                      <label for="prefLibMode">Varsayılan Kütüphane Görünümü</label>
+                      <select id="prefLibMode" class="select-input">
+                        <option value="grid">▦ Poster Kartları</option>
+                        <option value="table">HLTB Tablo</option>
+                      </select>
+                    </div>
+                    <div class="form-group" style="margin-top:8px">
+                      <label for="prefLibSort">Varsayılan Sıralama</label>
+                      <select id="prefLibSort" class="select-input">
+                        <option value="updated_desc">Son Güncellenen (Yeni → Eski)</option>
+                        <option value="created_desc">Eklenme Tarihi (Yeni → Eski)</option>
+                        <option value="created_asc">Eklenme Tarihi (Eski → Yeni)</option>
+                        <option value="title_asc">İsim (A → Z)</option>
+                        <option value="title_desc">İsim (Z → A)</option>
+                        <option value="rating_desc">Puan (Yüksek → Düşük)</option>
+                        <option value="rating_asc">Puan (Düşük → Yüksek)</option>
+                        <option value="end_desc">Bitiş Tarihi (Yeni → Eski)</option>
+                        <option value="start_desc">Başlangıç Tarihi (Yeni → Eski)</option>
+                        <option value="release_desc">Çıkış Tarihi (Yeni → Eski)</option>
+                        <option value="progress_desc">Süre / İlerleme (Çok → Az)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="panel settings-card">
+                    <h3><i>calendar_month</i> Biçim &amp; Davranış</h3>
+                    <div class="form-group" style="margin-top:8px">
+                      <label for="prefDateFormat">Tarih Formatı</label>
+                      <select id="prefDateFormat" class="select-input">
+                        <option value="tr_short">20 Ara 2026 / 20 Dec 2026</option>
+                        <option value="dmy">20.12.2026 (GG.AA.YYYY)</option>
+                        <option value="mdy">12/20/2026 (MM/DD/YYYY)</option>
+                        <option value="iso">2026-12-20 (ISO)</option>
+                      </select>
+                    </div>
+                    <div class="form-group" style="margin-top:8px">
+                      <label for="prefRatingScale">Puan Gösterimi</label>
+                      <select id="prefRatingScale" class="select-input">
+                        <option value="ten">10'luk Ölçek ( 9.5)</option>
+                        <option value="five">5 Yıldız ( 4.75/5)</option>
+                      </select>
+                    </div>
+                    <div style="margin-top:12px">
+                      <label class="w-inline-check">
+                        <input type="checkbox" id="prefConfirmDelete" checked />
+                        <span><i>warning</i> Silme işlemlerinden önce onay penceresi göster</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Keyboard Shortcuts Reference -->
+                <div class="panel settings-card">
+                  <h3><i>keyboard</i> Klavye Kısayolları</h3>
+                  <div class="shortcuts-grid" style="margin-top:8px">
+                    <div class="shortcut-row"><span>Hızlı arama kutusuna odaklan</span><kbd>Ctrl + K</kbd></div>
+                    <div class="shortcut-row"><span>Açık pencereyi / modalı kapat</span><kbd>Esc</kbd></div>
+                    <div class="shortcut-row"><span>Kapak, GIF veya ekran görüntüsü yapıştır</span><kbd>Ctrl + V</kbd></div>
+                    <div class="shortcut-row"><span>Aktif formda hızlı arama / kaydet</span><kbd>Enter</kbd></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 1: UNIFIED SYNC HUB (MYANIMELIST + HOWLONGTOBEAT) -->

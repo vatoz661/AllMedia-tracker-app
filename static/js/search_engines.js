@@ -58,7 +58,7 @@ function showSearchPopoverForEntry(entry, x, y) {
   }
 
   const pop = $("#searchEnginePopover");
-  $("#sepTitle").textContent = `🔎 ${entry.title}`;
+  $("#sepTitle").textContent = ` ${entry.title}`;
   $("#sepCustomizeBtn").dataset.cat = entry.category;
   $("#sepList").innerHTML = engines.map((eng, idx) => `
     <button type="button" class="sep-btn" data-sep-idx="${idx}">
@@ -97,7 +97,7 @@ function renderModalSearchStrip() {
     return;
   }
   wrap.innerHTML = engines.map((eng, idx) =>
-    `<button type="button" class="se-chip-btn" data-modal-se-idx="${idx}" title="${esc(buildSearchUrl(eng.url, title))}">🔎 ${esc(eng.name)} ↗</button>`
+    `<button type="button" class="se-chip-btn" data-modal-se-idx="${idx}" title="${esc(buildSearchUrl(eng.url, title))}"><i>search</i> ${esc(eng.name)} ↗</button>`
   ).join("");
   wrap.querySelectorAll("[data-modal-se-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {

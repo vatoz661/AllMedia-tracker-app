@@ -1,0 +1,61 @@
+            <div class="settings-pane" id="settings-pane-plugins" data-settings-pane="plugins">
+              <div class="settings-pane-head">
+                <div>
+                  <h2><i>extension</i> Eklentiler (JSON Tema &amp; Python Özellik)</h2>
+                  <p class="panel-sub">Kodsuz <strong>JSON</strong> kozmetik temaları veya gelişmiş <strong>Python</strong> özellik eklentilerini yönet, yükle veya kendi temanı oluştur</p>
+                </div>
+                <div class="settings-actions" style="margin-top:0">
+                  <button type="button" class="btn-primary btn-sm" id="btnOpenThemeBuilder"><i>add_circle</i> Tema / JSON Oluştur</button>
+                  <label class="btn-secondary btn-sm file-btn">
+                    <i>folder_zip</i> .json / .zip Yükle
+                    <input type="file" id="inputPluginInstall" accept=".json,.zip" hidden />
+                  </label>
+                  <button type="button" class="btn-ghost btn-sm" id="btnReloadPlugins"><i>refresh</i> Yenile</button>
+                </div>
+              </div>
+
+              <div class="pl-toolbar">
+                <div class="se-cat-tabs" id="pluginFilterPills" style="margin:0">
+                  <button type="button" class="pill active" data-pl-filter="all"><i>extension</i> Tümü</button>
+                  <button type="button" class="pill" data-pl-filter="cosmetic"><i>palette</i> Kozmetik (JSON)</button>
+                  <button type="button" class="pill" data-pl-filter="python"><i>code_blocks</i> Özellik (Python)</button>
+                  <button type="button" class="pill" data-pl-filter="enabled"><i>toggle_on</i> Aktifler</button>
+                </div>
+
+                <div class="pl-toolbar-right">
+                  <div class="pl-security-pill" id="plSecurityBanner">
+                    <label class="pl-sec-switch-wrap">
+                      <i class="pl-sec-shield">shield</i>
+                      <span class="pl-sec-label">Eklenti Koruması</span>
+                      <span class="pl-sec-state" id="plSafeModeStatus">Kapalı</span>
+                      <span class="pl-switch pl-switch-sm">
+                        <input type="checkbox" id="chkPluginsSafeMode" />
+                        <span class="pl-slider"></span>
+                      </span>
+                    </label>
+                    <div class="pl-sec-help-wrap" tabindex="0" aria-label="Eklenti Koruması hakkında bilgi">
+                      <i class="ic-sm">info</i>
+                      <div class="pl-sec-popover" role="tooltip">
+                        <div class="pl-sec-pop-head">
+                          <i>verified_user</i>
+                          <strong>Eklenti Koruması (Güvenli Mod)</strong>
+                        </div>
+                        <ul class="pl-sec-pop-list">
+                          <li><strong>JSON Kozmetik Temalar:</strong> Kod çalıştırmaz, tamamen güvenlidir.</li>
+                          <li><strong>Python Özellik Eklentileri:</strong> Yerel kod çalıştırır; yalnızca güvendiğin kaynaklardan yükle. AST risk taraması ve SHA-256 kod kilidiyle korunur.</li>
+                          <li><strong>Koruma Açıkken:</strong> Tüm Python eklentileri anında durdurulur ve yenileri engellenir; yalnızca JSON temalar çalışır.</li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pl-folder-row">
+                <span class="pl-folder-hint" id="pluginsFolderHint"><i>folder_special</i> Kullanıcı eklentileri: data/plugins</span>
+              </div>
+
+              <div class="pl-grid" id="pluginsList"></div>
+            </div>
+
+            <!-- PANE 2: MEDIA, COVERS, DATES & EPISODES -->

@@ -3,7 +3,7 @@
    ============================================================ */
 
 import {
-  CATEGORIES, state, $, $$, todayStr, entryYear, formatNumber, toast, api, actions,
+  CATEGORIES, state, $, $$, esc, todayStr, entryYear, formatNumber, toast, api, actions,
 } from "./core.js";
 import { loadSearchEngines, showSearchPopoverForEntry, hideSearchPopover, renderSearchEnginesSettings, bindSearchEngineEvents } from "./search_engines.js";
 import { renderDashboard, renderStats, bindStatsEvents } from "./dashboard.js";
@@ -17,7 +17,8 @@ import { loadAndRenderAwards, closeAwardModal, bindAwardsEvents } from "./awards
 import { loadAndRenderCalendar, closeCalendarEventModal, bindCalendarEvents } from "./calendar.js";
 import { loadAppPreferences, loadDeviceSyncStatus, loadHltbSyncStatus, runHltbAutoSyncIfEnabled, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget, bindSettingsEvents } from "./settings.js";
 import { applyLanguageToDom } from "./i18n.js";
-import { initPluginsRuntime, loadPluginsManager, bindPluginEvents, closeThemeBuilderModal, closePluginConfigModal, closePluginReportModal, closePluginTrustModal } from "./plugins.js";
+import { initPluginsRuntime, loadPluginsManager, bindPluginEvents, closeThemeBuilderModal, closePluginConfigModal, closePluginReportModal, closePluginTrustModal, getPluginNavViewMeta, renderPluginNavView } from "./plugins.js";
+import { iconHtml } from "./ui.js";
 import { debounce } from "./recycler.js";
 
 function getEntryById(id) {
@@ -190,41 +191,47 @@ function switchView(view, category = null) {
   const titleEl = $("#pageTitle");
   const subEl = $("#pageSubtitle");
   if (view === "dashboard") {
-    titleEl.textContent = "Genel Bakış";
+    titleEl.innerHTML = "<i>home</i> Genel Bakış";
     subEl.textContent = "Oyun, film, dizi, anime, manga ve kitap yolculuğun";
   } else if (view === "library") {
     if (state.libraryCategory === "all") {
-      titleEl.textContent = "Tüm Kütüphane";
+      titleEl.innerHTML = "<i>local_library</i> Tüm Kütüphane";
       subEl.textContent = "Tüm kategorilerdeki kayıtların, tarihlerin ve notların";
     } else {
       const c = CATEGORIES[state.libraryCategory];
-      titleEl.textContent = `${c.icon} ${c.label}`;
+      titleEl.innerHTML = `${c.icon} ${c.label}`;
       subEl.textContent = `${c.label} kategorisindeki kayıtların ve notların`;
     }
   } else if (view === "tierlist") {
-    titleEl.textContent = "🏆 Yıl Sonu Tier List";
+    titleEl.innerHTML = "<i>trophy</i> Yıl Sonu Tier List";
     subEl.textContent = "Yıl boyunca bitirdiklerini S'den F'ye sırala ve görsel olarak kaydet";
   } else if (view === "calendar") {
-    titleEl.textContent = "📅 Takvim & Aktivite Isı Haritası";
+    titleEl.innerHTML = "<i>calendar_month</i> Takvim & Aktivite Isı Haritası";
     subEl.textContent = "Yıllık tüketim yoğunluğun, serilerin ve yaklaşan oyun/film/dizi/anime çıkışları";
   } else if (view === "awards") {
-    titleEl.textContent = "🎖️ Yılın Ödülleri";
+    titleEl.innerHTML = "<i>military_tech</i> Yılın Ödülleri";
     subEl.textContent = "The Game Awards tarzında kendi başlıklarını oluştur ve yılın kazananlarını taçlandır";
   } else if (view === "youtube") {
-    titleEl.textContent = "▶️ YouTube Arşivi";
+    titleEl.innerHTML = "<i>smart_display</i> YouTube Arşivi";
     subEl.textContent = "Beğendiğin videoları HD thumbnail, puan, etiket ve zaman damgalı notlarla sakla";
   } else if (view === "gifs") {
-    titleEl.textContent = "🎞️ GIF Kasası";
+    titleEl.innerHTML = "<i>gif_box</i> GIF Kasası";
     subEl.textContent = "Favori GIF'lerini yerelde sakla, etiketle, tek tıkla kopyala veya indir";
   } else if (view === "dramas") {
-    titleEl.textContent = "🔥 Drama & Skandal Arşivi";
+    titleEl.innerHTML = "<i>local_fire_department</i> Drama & Skandal Arşivi";
     subEl.textContent = "Olayları 6 aşamalı zaman çizelgesi, kanıt ekran görüntüleri ve kaynak linkleriyle takip et";
   } else if (view === "stats") {
-    titleEl.textContent = "📊 Yıl Özeti & İstatistikler";
+    titleEl.innerHTML = "<i>bar_chart</i> Yıl Özeti & İstatistikler";
     subEl.textContent = "Aylık tempo, harcanan süreler ve yılın en iyileri";
   } else if (view === "settings") {
-    titleEl.textContent = "⚙️ Ayarlar & Yedekleme";
+    titleEl.innerHTML = "<i>settings</i> Ayarlar & Yedekleme";
     subEl.textContent = "MyAnimeList, medya & kapaklar, arama motorları, tarayıcı ve yedekleme yönetimi";
+  } else {
+    const plMeta = getPluginNavViewMeta(view);
+    if (plMeta) {
+      titleEl.innerHTML = `${iconHtml(plMeta.icon, "extension")} ${esc(plMeta.title)}`;
+      subEl.textContent = plMeta.subtitle || "";
+    }
   }
 
   // Release off-screen virtualized DOM & decoded image bitmaps from inactive views
@@ -264,6 +271,8 @@ function renderCurrentView() {
     loadCloudBackupSettings();
     loadSystemLogs();
     updateMissingReleaseDatesUi();
+  } else {
+    renderPluginNavView(state.currentView);
   }
   if (state.prefs?.language === "en") {
     applyLanguageToDom("en");
@@ -426,7 +435,7 @@ function bindCoreEvents() {
           method: "PATCH",
           body: JSON.stringify(patch),
         });
-        toast(`Tebrikler! "${entry.title}" bitirildi ✅`, "success");
+        toast(`Tebrikler!"${entry.title}"bitirildi`, "success");
         await loadEntries();
       } catch (err) { toast(err.message, "error"); }
       return;
@@ -581,9 +590,109 @@ function bindFrontendErrorLogging() {
   });
 }
 
+function syncResponsiveSidebar() {
+  const w = window.innerWidth || 1280;
+  // Below mobile drawer breakpoint, sidebar is off-canvas drawer — never mini-rail
+  if (w <= 980) {
+    document.body.classList.remove("sidebar-mini");
+    return;
+  }
+  const userChoice = localStorage.getItem("medya_sidebar_mini"); // "1" | "0" | null
+  const layoutMode = state.prefs?.layout_mode || "auto";
+  const autoMini = state.prefs?.auto_mini_sidebar !== false;
+
+  if (userChoice === "1") {
+    document.body.classList.add("sidebar-mini");
+  } else if (userChoice === "0") {
+    document.body.classList.remove("sidebar-mini");
+  } else if (autoMini && (w <= 1180 || (layoutMode === "compact" && w <= 1366))) {
+    document.body.classList.add("sidebar-mini");
+  } else {
+    document.body.classList.remove("sidebar-mini");
+  }
+}
+
+function initPanelMinimizeButtons() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem("medya_min_panels") || "{}") || {};
+  } catch {
+    saved = {};
+  }
+  document.querySelectorAll(".panel > .panel-header").forEach((hdr, idx) => {
+    if (hdr.querySelector(".panel-min-btn")) return;
+    const panel = hdr.parentElement;
+    if (!panel) return;
+    const secId = panel.closest("section[id]")?.id || "sec";
+    const key = panel.id || `${secId}_p${idx}`;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "panel-min-btn";
+    btn.setAttribute("aria-label", "Paneli küçült / genişlet");
+    btn.title = "Küçült / Genişlet";
+
+    const syncBtn = (isMin) => {
+      panel.classList.toggle("is-minimized", isMin);
+      btn.setAttribute("aria-expanded", isMin ? "false" : "true");
+      btn.textContent = isMin ? "□" : "_";
+      btn.title = isMin ? "Paneli genişlet" : "Paneli küçült";
+    };
+
+    syncBtn(Boolean(saved[key]));
+
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const next = !panel.classList.contains("is-minimized");
+      syncBtn(next);
+      saved[key] = next;
+      try {
+        localStorage.setItem("medya_min_panels", JSON.stringify(saved));
+      } catch { /* ignore */ }
+    });
+
+    // Keep existing right-side header buttons grouped cleanly alongside minimize button
+    const extraBtns = Array.from(hdr.children).filter((el) => el.tagName === "BUTTON" || el.classList.contains("settings-actions"));
+    let rightWrap = hdr.querySelector(".panel-header-actions");
+    if (!rightWrap) {
+      rightWrap = document.createElement("div");
+      rightWrap.className = "panel-header-actions";
+      for (const eb of extraBtns) rightWrap.appendChild(eb);
+      hdr.appendChild(rightWrap);
+    }
+    rightWrap.appendChild(btn);
+  });
+}
+
+function bindResponsiveShellEvents() {
+  initPanelMinimizeButtons();
+  const btn = $("#btnCollapseSidebar");
+  if (btn) {
+    btn.addEventListener("click", () => {
+      const nextMini = !document.body.classList.contains("sidebar-mini");
+      document.body.classList.toggle("sidebar-mini", nextMini);
+      try {
+        localStorage.setItem("medya_sidebar_mini", nextMini ? "1" : "0");
+      } catch { /* ignore */ }
+      requestAnimationFrame(() => refreshLibraryRecyclerLayout());
+    });
+  }
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      syncResponsiveSidebar();
+      refreshLibraryRecyclerLayout();
+    }, 90);
+  }, { passive: true });
+  actions.syncResponsiveSidebar = syncResponsiveSidebar;
+  syncResponsiveSidebar();
+}
+
 async function init() {
   bindFrontendErrorLogging();
   bindCoreEvents();
+  bindResponsiveShellEvents();
   bindLibraryEvents();
   bindEpisodeEvents();
   bindTierListEvents();

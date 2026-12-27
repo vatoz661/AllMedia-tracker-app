@@ -1,0 +1,28 @@
+      <section class="view" id="view-gifs">
+        <div class="filter-bar gif-toolbar">
+          <div class="yt-toolbar-left">
+            <button type="button" class="btn-primary btn-sm" id="btnNewGif">+ GIF Ekle</button>
+            <input type="text" id="gifSearchInput" class="text-input text-sm" placeholder="GIF adı, etiket veya not ara..." />
+          </div>
+          <div class="filter-controls">
+            <label class="fav-toggle perf-toggle" title="Açıkken GIF'ler sadece fareyle üzerine gelince oynar (yüksek performans)">
+              <input type="checkbox" id="gifPerfMode" />
+              <span><i>bolt</i> Performans Modu (Hover)</span>
+            </label>
+            <label class="fav-toggle">
+              <input type="checkbox" id="gifFavOnly" />
+              <span><i>star</i> Favoriler</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="tag-pills-bar" id="gifTagBar"></div>
+
+        <div class="library-meta-bar">
+          <span id="gifCountText">0 GIF gösteriliyor</span>
+        </div>
+
+        <div class="gif-grid" id="gifGrid"></div>
+      </section>
+
+      <!-- VIEW: DRAMA & SCANDAL TRACKER -->

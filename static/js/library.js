@@ -8,6 +8,8 @@ import {
   formatReleaseBadgeHtml, appendReleaseDateNote, parseTagsList, toast, api, actions,
 } from "./core.js";
 import { GridRecyclerView, TableRecyclerView } from "./recycler.js";
+import { EmptyState } from "./ui.js";
+import { renderPluginEntryActions } from "./plugins.js";
 import { renderModalSearchStrip } from "./search_engines.js";
 import {
   loadAdvancedReviewForModal,
@@ -38,14 +40,14 @@ const GENRE_PRESETS = {
 function platformIconFor(platformText, category) {
   const low = String(platformText || "").toLowerCase();
   if (!low) return "";
-  if (low.includes("steam deck")) return "🕹️";
-  if (low.includes("steam") || low.includes("pc") || low.includes("epic") || low.includes("gog")) return "💻";
-  if (low.includes("ps5") || low.includes("ps4") || low.includes("ps3") || low.includes("playstation")) return "🎮";
-  if (low.includes("xbox")) return "🟩";
-  if (low.includes("switch") || low.includes("nintendo")) return "🔴";
-  if (low.includes("mobil") || low.includes("android") || low.includes("ios")) return "📱";
-  if (low.includes("sinema") || low.includes("imax")) return "🍿";
-  if (low.includes("netflix") || low.includes("hbo") || low.includes("prime") || low.includes("disney") || low.includes("tv")) return "📺";
+  if (low.includes("steam deck")) return"";
+  if (low.includes("steam") || low.includes("pc") || low.includes("epic") || low.includes("gog")) return"";
+  if (low.includes("ps5") || low.includes("ps4") || low.includes("ps3") || low.includes("playstation")) return"";
+  if (low.includes("xbox")) return"";
+  if (low.includes("switch") || low.includes("nintendo")) return"";
+  if (low.includes("mobil") || low.includes("android") || low.includes("ios")) return"";
+  if (low.includes("sinema") || low.includes("imax")) return"";
+  if (low.includes("netflix") || low.includes("hbo") || low.includes("prime") || low.includes("disney") || low.includes("tv")) return"";
   return (CATEGORIES[category] || CATEGORIES.game).icon;
 }
 
@@ -259,8 +261,8 @@ function renderLibraryCardHtml(e, idx) {
           ${e.rating > 0 ? `<span class="rating-badge">★ ${formatRatingValue(e.rating)}</span>` : ""}
         </div>
         <span class="poster-status-bar status-${e.status}">${getStatusLabel(e.status, e.category)}</span>
-        ${["series", "anime"].includes(e.category) ? `<button class="poster-ep-btn" data-ep-id="${e.id}" title="Bölümleri Puanla (Isı Haritası)">📊${e.episode_avg_rating > 0 ? ` ${formatNumber(e.episode_avg_rating)}` : ""}</button>` : ""}
-        <button class="poster-search-btn" data-search-id="${e.id}" title="Dışarıda Ara">🔎</button>
+        ${["series", "anime"].includes(e.category) ? `<button class="poster-ep-btn" data-ep-id="${e.id}" title="Bölümleri Puanla (Isı Haritası)"><i>bar_chart</i>${e.episode_avg_rating > 0 ? ` ${formatNumber(e.episode_avg_rating)}` : ""}</button>` : ""}
+        <button class="poster-search-btn" data-search-id="${e.id}" title="Dışarıda Ara"><i>search</i></button>
         <button class="poster-fav-btn ${e.favorite ? "is-fav" : ""}" data-fav-id="${e.id}" title="Favori">★</button>
       </div>
       <div class="card-body">
@@ -268,12 +270,12 @@ function renderLibraryCardHtml(e, idx) {
         ${renderCardMetaChipsHtml(e)}
         ${e.status === "planned" ? `<div style="margin-bottom:2px"><span class="prio-badge prio-${e.priority || "medium"}">${prioMeta.icon} ${prioMeta.label}</span></div>` : ""}
         <div class="card-dates">
-          <span>📅 ${dateStr}</span>
+          <span><i>calendar_month</i> ${dateStr}</span>
           ${days ? `<span style="color:var(--accent)">(${days}g)</span>` : ""}
         </div>
         ${progText ? `
           <div class="card-progress-row">
-            <span>⏱️ ${progText}</span>
+            <span><i>timer</i> ${progText}</span>
             ${e.progress_total > 0 ? `<span>%${pct}</span>` : ""}
           </div>
           ${e.progress_total > 0 ? `<div class="prog-bar-wrap" style="margin-top:2px"><div class="prog-bar-fill" style="width:${pct}%;background:${cat.color}"></div></div>` : ""}
@@ -288,33 +290,50 @@ function renderLibraryTableRowHtml(e, idx) {
   const prog = e.progress_total > 0
     ? `${formatNumber(e.progress_current)} / ${formatNumber(e.progress_total)} ${esc(e.progress_unit)}`
     : (e.progress_current > 0 ? `${formatNumber(e.progress_current)} ${esc(e.progress_unit)}` : "—");
+  const startFmt = formatDateTR(e.start_date) || "";
+  const endFmt = formatDateTR(e.end_date) || "";
   const days = calcDaysBetween(e.start_date, e.end_date);
+  const daysChip = days ? `<small class="tbl-days-chip">(${days}g)</small>` : "";
+  const compactDate = startFmt && endFmt
+    ? `${startFmt} → ${endFmt}${daysChip}`
+    : (endFmt ? `${endFmt}${daysChip}` : (startFmt || "—"));
+  const subMetaParts = [];
+  if (compactDate !== "—") subMetaParts.push(`<span><i>calendar_month</i> ${compactDate}</span>`);
+  if (prog !== "—") subMetaParts.push(`<span><i>schedule</i> ${prog}</span>`);
+
   return `
     <tr data-open-id="${e.id}">
-      <td>
+      <td class="col-title">
         <div class="tbl-title-cell">
           <div class="tbl-thumb">${renderPosterHtml(e, true, idx < 16)}</div>
-          <div>
-            <div style="font-weight:700">${e.favorite ? "★ " : ""}${esc(e.title)}</div>
-            ${e.platform_meta ? `<div style="font-size:11.5px;color:var(--text-dim)">${esc(e.platform_meta)}</div>` : ""}
+          <div class="tbl-title-info">
+            <div class="tbl-title-text" title="${esc(e.title)}">
+              ${e.favorite ? '<i class="ic-xs ic-fill tbl-fav-ic">star</i>' : ""}
+              <span class="tbl-title-name">${esc(e.title)}</span>
+            </div>
+            ${e.platform_meta ? `<div class="tbl-platform-text" title="${esc(e.platform_meta)}">${esc(e.platform_meta)}</div>` : ""}
+            ${subMetaParts.length ? `<div class="tbl-sub-meta">${subMetaParts.join("")}</div>` : ""}
           </div>
         </div>
       </td>
-      <td><span class="cat-tag" style="border-color:${cat.color}55">${cat.icon} ${cat.singular}</span></td>
-      <td>
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <span class="poster-status-bar status-${e.status}" style="position:static">${getStatusLabel(e.status, e.category)}</span>
+      <td class="col-cat"><span class="cat-tag" style="border-color:${cat.color}55">${cat.icon} ${cat.singular}</span></td>
+      <td class="col-status">
+        <div class="tbl-status-wrap">
+          <span class="poster-status-bar status-${e.status}">${getStatusLabel(e.status, e.category)}</span>
           ${e.status === "planned" ? `<span class="prio-badge prio-${e.priority || "medium"}">${getPriorityMeta(e.priority).icon} ${getPriorityMeta(e.priority).short}</span>` : ""}
         </div>
       </td>
-      <td style="color:var(--text-muted)">${formatDateTR(e.start_date) || "—"}</td>
-      <td style="color:var(--text-muted)">${formatDateTR(e.end_date) || "—"}${days ? ` <small style="color:var(--text-dim)">(${days}g)</small>` : ""}</td>
-      <td>${prog}</td>
-      <td>${e.rating > 0 ? `<span class="rating-badge">★ ${formatRatingValue(e.rating)}</span>` : "—"}</td>
-      <td>
-        <div style="display:flex;gap:4px">
-          ${["series", "anime"].includes(e.category) ? `<button class="btn-secondary btn-xs" data-ep-id="${e.id}" title="Bölümleri Puanla (Isı Haritası)">📊</button>` : ""}
-          <button class="btn-secondary btn-xs" data-search-id="${e.id}" title="Özel arama motorunda ara">🔎</button>
+      <td class="col-start">${startFmt || "—"}</td>
+      <td class="col-end">
+        <span class="tbl-date-full">${endFmt || "—"}${daysChip}</span>
+        <span class="tbl-date-compact">${compactDate}</span>
+      </td>
+      <td class="col-prog" title="${prog !== "—" ? esc(prog) : ""}">${prog}</td>
+      <td class="col-rating">${e.rating > 0 ? `<span class="rating-badge"><i class="ic-xs ic-fill">star</i> ${formatRatingValue(e.rating)}</span>` : "—"}</td>
+      <td class="col-actions">
+        <div class="tbl-actions-wrap">
+          ${["series", "anime"].includes(e.category) ? `<button class="btn-secondary btn-xs" data-ep-id="${e.id}" title="Bölümleri Puanla (Isı Haritası)"><i>bar_chart</i></button>` : ""}
+          <button class="btn-secondary btn-xs" data-search-id="${e.id}" title="Özel arama motorunda ara"><i>search</i></button>
         </div>
       </td>
     </tr>`;
@@ -327,6 +346,11 @@ function pauseLibraryRecycler() {
 
 function refreshLibraryRecyclerLayout() {
   libraryGridRecycler?.invalidateMeasurement();
+  if (libraryTableRecycler && libraryTableRecycler.active) {
+    libraryTableRecycler.measured = false;
+    libraryTableRecycler.lastRangeKey = "";
+    libraryTableRecycler.scheduleUpdate();
+  }
 }
 
 function renderLibrary() {
@@ -377,16 +401,17 @@ function renderLibrary() {
   if (!items.length) {
     pauseLibraryRecycler();
     container.className = "media-grid";
-    container.innerHTML = `
-      <div class="empty-state">
-        <div class="empty-icon">${state.libraryCategory === "all" ? "🗂️" : CATEGORIES[state.libraryCategory].icon}</div>
-        <h3>${hasFilter ? "Filtrelere uygun kayıt bulunamadı" : "Bu bölüm henüz boş"}</h3>
-        <p>${hasFilter ? "Arama kelimesini veya filtreleri temizleyip tekrar deneyebilirsin." : "Yeni bir kayıt ekleyerek başlangıç-bitiş tarihlerini ve notlarını tutmaya başla."}</p>
-        <div class="empty-actions">
-          <button class="btn-primary" id="libEmptyAdd">+ Yeni Kayıt Ekle</button>
-          ${state.entries.length === 0 ? `<button class="btn-secondary" id="libEmptySeed">✨ Örnek Verilerle Dene</button>` : ""}
-        </div>
-      </div>`;
+    container.innerHTML = EmptyState({
+      iconName: state.libraryCategory === "all" ? "folder_copy" : CATEGORIES[state.libraryCategory].icon,
+      title: hasFilter ? "Filtrelere uygun kayıt bulunamadı" : "Bu bölüm henüz boş",
+      subtitle: hasFilter
+        ? "Arama kelimesini veya filtreleri temizleyip tekrar deneyebilirsin."
+        : "Yeni bir kayıt ekleyerek başlangıç-bitiş tarihlerini ve notlarını tutmaya başla.",
+      actionHtml: `
+        <button class="btn-primary" id="libEmptyAdd"><i>add</i> Yeni Kayıt Ekle</button>
+        ${state.entries.length === 0 ? `<button class="btn-secondary" id="libEmptySeed"><i>auto_awesome</i> Örnek Verilerle Dene</button>` : ""}
+      `,
+    });
     $("#libEmptyAdd")?.addEventListener("click", () => {
       openEntryModal(null, state.libraryCategory === "all" ? "game" : state.libraryCategory);
     });
@@ -398,19 +423,30 @@ function renderLibrary() {
     libraryGridRecycler?.pause();
     if (!libraryTableRecycler) {
       libraryTableRecycler = new TableRecyclerView(container, {
+        colgroupHtml: `
+          <colgroup>
+            <col class="col-title" />
+            <col class="col-cat" />
+            <col class="col-status" />
+            <col class="col-start" />
+            <col class="col-end" />
+            <col class="col-prog" />
+            <col class="col-rating" />
+            <col class="col-actions" />
+          </colgroup>`,
         headerHtml: `
           <tr>
-            <th>İsim</th>
-            <th>Kategori</th>
-            <th>Durum</th>
-            <th>Başlangıç</th>
-            <th>Bitiş</th>
-            <th>Süre / İlerleme</th>
-            <th>Puan</th>
-            <th>Ara</th>
+            <th class="col-title">İsim</th>
+            <th class="col-cat">Kategori</th>
+            <th class="col-status">Durum</th>
+            <th class="col-start">Başlangıç</th>
+            <th class="col-end">Bitiş</th>
+            <th class="col-prog">Süre / İlerleme</th>
+            <th class="col-rating">Puan</th>
+            <th class="col-actions">Ara</th>
           </tr>`,
         colSpan: 8,
-        rowHeight: 68,
+        rowHeight: 64,
         overscan: 10,
         renderRowHtml: renderLibraryTableRowHtml,
       });
@@ -427,14 +463,16 @@ function renderLibrary() {
       getFixedColumns: (vw) => (vw <= 640 ? 2 : 0),
       getMinCardWidth: () => {
         const dens = document.documentElement.dataset.density || state.prefs?.card_density || "normal";
-        if (dens === "compact") return 165;
-        if (dens === "cozy") return 250;
+        if (dens === "compact") return 158;
+        if (dens === "comfortable" || dens === "cozy") return 265;
         return 205;
       },
       getGap: () => {
         if (window.innerWidth <= 640) return 10;
         const dens = document.documentElement.dataset.density || state.prefs?.card_density || "normal";
-        return dens === "compact" ? 12 : 16;
+        if (dens === "compact") return 10;
+        if (dens === "comfortable" || dens === "cozy") return 22;
+        return 16;
       },
       estimatedRowHeight: 410,
       overscanRows: 2,
@@ -496,14 +534,14 @@ function renderSynopsisBox() {
   if (langBtn) {
     if (synopsisState.originalText && !synopsisState.editing) {
       langBtn.style.display = "inline-flex";
-      langBtn.textContent = synopsisState.showingOriginal ? "🇹🇷 Türkçe" : "🇬🇧 Orijinal";
+      langBtn.textContent = synopsisState.showingOriginal ?"Türkçe" : "Orijinal";
     } else {
       langBtn.style.display = "none";
     }
   }
 
   if (editBtn) {
-    editBtn.textContent = synopsisState.editing ? "👁️" : "✏️";
+    editBtn.textContent = synopsisState.editing ?"" : "";
     editBtn.title = synopsisState.editing ? "Okuma görünümüne dön" : "Özeti düzenle";
   }
 
@@ -518,7 +556,7 @@ function renderSynopsisBox() {
   readWrap.style.display = "block";
 
   if (!displayTxt) {
-    textEl.textContent = "Henüz hikaye özeti eklenmedi — '📖 Özeti Çek' ile internetten getirebilir veya ✏️ ile kendin yazabilirsin.";
+    textEl.textContent = "Henüz hikaye özeti eklenmedi — 'Özeti Çek'ile internetten getirebilir veya ile kendin yazabilirsin.";
     textEl.className = "synopsis-text is-empty";
     expandBtn.style.display = "none";
     return;
@@ -541,7 +579,7 @@ async function fetchSynopsisForModal(rawSynopsis = "", silentIfMissing = false) 
   const btn = $("#btnFetchSynopsis");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ Çekiliyor...";
+    btn.textContent = "Çekiliyor...";
   }
   try {
     const res = await api("/api/synopsis/fetch", {
@@ -572,7 +610,7 @@ async function fetchSynopsisForModal(rawSynopsis = "", silentIfMissing = false) 
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "📖 Özeti Çek";
+      btn.textContent = "Özeti Çek";
     }
   }
 }
@@ -595,7 +633,7 @@ async function fetchReleaseDateForModal() {
   const btn = $("#btnFetchReleaseDate");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳...";
+    btn.textContent = "...";
   }
   try {
     const res = await api("/api/release-date/fetch", {
@@ -605,7 +643,7 @@ async function fetchReleaseDateForModal() {
     if (res.release_date) {
       $("#fReleaseDate").value = res.release_date;
       updateReleaseDatePretty();
-      toast(`Çıkış tarihi çekildi: ${formatFlexibleReleaseTR(res.release_date)}${res.source ? ` (${res.source})` : ""} 📅`, "success");
+      toast(`Çıkış tarihi çekildi: ${formatFlexibleReleaseTR(res.release_date)}${res.source ?`(${res.source})` : ""} `, "success");
     } else {
       toast("Bu eser için internetten çıkış tarihi bulunamadı.", "info");
     }
@@ -614,7 +652,7 @@ async function fetchReleaseDateForModal() {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "🌐 Çek";
+      btn.textContent = "Çek";
     }
   }
 }
@@ -669,7 +707,7 @@ async function fetchGenresForModal() {
   const btn = $("#btnFetchGenres");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ Çekiliyor...";
+    btn.textContent = "Çekiliyor...";
   }
   try {
     const res = await api("/api/genres/fetch", {
@@ -688,7 +726,7 @@ async function fetchGenresForModal() {
       }
       $("#fTags").value = existing.join(", ");
       renderModalQuickChips();
-      toast(`Türler eklendi: ${fetched.join(", ")}${res.source ? ` (${res.source})` : ""} 🏷️`, "success");
+      toast(`Türler eklendi: ${fetched.join(", ")}${res.source ?`(${res.source})` : ""} `, "success");
     } else {
       toast("Bu eser için internetten tür bulunamadı; aşağıdan seçebilir veya kendin yazabilirsin.", "info");
     }
@@ -697,7 +735,7 @@ async function fetchGenresForModal() {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "🌐 Türleri Çek";
+      btn.textContent = "Türleri Çek";
     }
   }
 }
@@ -714,7 +752,7 @@ function setModalCategory(catKey) {
   if (!$("#fProgUnit").dataset.userEdited) {
     $("#fProgUnit").value = cat.unit;
   }
-  $("#coverPlaceholder .cover-ph-icon").textContent = cat.icon;
+  $("#coverPlaceholder .cover-ph-icon").textContent = cat.iconName || "stadia_controller";
   renderModalQuickChips();
   renderModalSearchStrip();
   onModalCategoryChanged(catKey);
@@ -855,6 +893,7 @@ function openEntryModal(entry = null, defaultCat = null) {
   toggleEntryPriorityVisibility();
   renderModalQuickChips();
   loadAdvancedReviewForModal(entry, catKey);
+  renderPluginEntryActions(entry, $("#entryModalPluginActions"));
   $("#entryModal").classList.add("open");
   $("#entryModal").setAttribute("aria-hidden", "false");
   renderModalSearchStrip();
@@ -944,13 +983,13 @@ async function handleOnlineSearch() {
   const resWrap = $("#onlineResults");
   const btn = $("#btnOnlineSearch");
   btn.disabled = true;
-  btn.textContent = "⏳ Aranıyor...";
+  btn.textContent = "Aranıyor...";
   resWrap.innerHTML = `<div style="grid-column:1/-1;color:var(--text-muted);font-size:12px">İnternetten aranıyor...</div>`;
 
   try {
     const data = await api(`/api/search?category=${encodeURIComponent(state.modalCategory)}&q=${encodeURIComponent(q)}`);
     if (!data.online && data.error) {
-      resWrap.innerHTML = `<div style="grid-column:1/-1;color:#fda4af;font-size:12px">⚠️ ${esc(data.error)}</div>`;
+      resWrap.innerHTML = `<div style="grid-column:1/-1;color:#fda4af;font-size:12px"><i>warning</i> ${esc(data.error)}</div>`;
       return;
     }
     const list = data.results || [];
@@ -1006,7 +1045,7 @@ async function handleOnlineSearch() {
         if (item.release_date && $("#fStatus").value === "planned") {
           $("#fStartDate").value = item.release_date;
           appendReleaseDateNote($("#fNotes"), item);
-          toast(`Planlanan çıkış tarihi dolduruldu: ${formatDateTR(item.release_date)} 📅`, "success");
+          toast(`Planlanan çıkış tarihi dolduruldu: ${formatDateTR(item.release_date)} `, "success");
         }
         // Automatically fetch/translate synopsis in background without overriding user's notes
         fetchSynopsisForModal(item.synopsis || "", true);
@@ -1038,7 +1077,7 @@ async function handleOnlineSearch() {
     resWrap.innerHTML = `<div style="grid-column:1/-1;color:#fda4af;font-size:12px">Hata: ${esc(err.message)}</div>`;
   } finally {
     btn.disabled = false;
-    btn.textContent = "🌐 İnternetten Bul";
+    btn.textContent = "İnternetten Bul";
   }
 }
 
@@ -1056,9 +1095,9 @@ async function handleAlternativeCoversSearch() {
   if (!panel || !grid) return;
 
   btn.disabled = true;
-  btn.textContent = "⏳ Kapaklar aranıyor...";
+  btn.textContent = "Kapaklar aranıyor...";
   panel.style.display = "flex";
-  titleEl.textContent = `🎨 "${title}" için alternatif dikey kapaklar...`;
+  titleEl.textContent = ` "${title}"için alternatif dikey kapaklar...`;
   grid.innerHTML = `<div style="grid-column:1/-1;color:var(--text-muted);font-size:12px;padding:6px">Steam 2x, SteamGridDB, Wikipedia ve diğer kaynaklar taranıyor...</div>`;
 
   try {
@@ -1071,7 +1110,7 @@ async function handleAlternativeCoversSearch() {
       grid.innerHTML = `<div style="grid-column:1/-1;color:var(--text-muted);font-size:12px;padding:6px">Alternatif kapak bulunamadı.</div>`;
       return;
     }
-    titleEl.textContent = `🎨 "${title}" — ${list.length} kapak bulundu (tıklayıp seç)`;
+    titleEl.textContent = ` "${title}" — ${list.length} kapak bulundu (tıklayıp seç)`;
     grid.innerHTML = list.map((c, idx) => `
       <button type="button" class="alt-cover-card" data-alt-cidx="${idx}" title="${esc(c.label || c.source)}">
         <div class="alt-cover-thumb">
@@ -1109,7 +1148,7 @@ async function handleAlternativeCoversSearch() {
     grid.innerHTML = `<div style="grid-column:1/-1;color:#fda4af;font-size:12px;padding:6px">Hata: ${esc(err.message)}</div>`;
   } finally {
     btn.disabled = false;
-    btn.textContent = "🎨 Alternatif Kapak Seç";
+    btn.textContent = "Alternatif Kapak Seç";
   }
 }
 
@@ -1236,7 +1275,7 @@ export function bindLibraryEvents() {
     if (ev.target.value === "planned" && lastOnlinePickedItem?.release_date) {
       $("#fStartDate").value = lastOnlinePickedItem.release_date;
       appendReleaseDateNote($("#fNotes"), lastOnlinePickedItem);
-      toast(`Çıkış tarihi otomatik dolduruldu: ${formatDateTR(lastOnlinePickedItem.release_date)} 📅`, "info");
+      toast(`Çıkış tarihi otomatik dolduruldu: ${formatDateTR(lastOnlinePickedItem.release_date)} `, "info");
     }
     if (ev.target.value === "completed" && !$("#fEndDate").value) {
       $("#fEndDate").value = todayStr();

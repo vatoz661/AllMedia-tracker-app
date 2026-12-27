@@ -4,7 +4,7 @@
    toast & dynamic template while preserving user-authored titles/notes.
    ============================================================ */
 
-import { state, $, setCoreTranslator } from "./core.js";
+import { state, $, setCoreTranslator, actions } from "./core.js";
 
 const ORIG_NODE_TEXT = new WeakMap();
 const LAST_TRANSLATED = new WeakMap();
@@ -44,6 +44,12 @@ const USER_CONTENT_SELECTOR = [
   "pre",
   "script",
   "style",
+  "i",
+  ".material-symbols-outlined",
+  ".i",
+  ".nav-icon",
+  ".snav-icon",
+  ".search-icon",
 ].join(", ");
 
 const CAT_PLURAL_TR_EN = {
@@ -227,7 +233,7 @@ const PHRASE_TR_TO_EN = {
   "Başlangıç Tarihi (Yeni → Eski)": "Start Date (Newest)",
   "Puan (Yüksek → Düşük)": "Rating (High → Low)",
   "Heyecan / Öncelik (Yüksek → Düşük)": "Hype / Priority (High → Low)",
-  "Bekleme Önceliği (🔥 → 👀)": "Hype / Priority (🔥 → 👀)",
+ "Bekleme Önceliği ( → )":"Hype / Priority ( → )",
   "İsim (A → Z)": "Title (A → Z)",
   "Kanal (A → Z)": "Channel (A → Z)",
   "Süre / İlerleme (Çok → Az)": "Progress (Most → Least)",
@@ -488,6 +494,12 @@ const PHRASE_TR_TO_EN = {
   "Sadece Puanlanmış": "Rated Only",
   "Sadece Puansız": "Unrated Only",
   "Tüm Öncelikler": "All Priorities",
+  "Ekran & Uyumluluk Modu": "Screen & Compatibility Mode",
+  "Otomatik": "Auto",
+  "Küçük Ekran / DPI": "Small Screen / DPI",
+  "Tam Genişlik (2K/4K)": "Full Width (2K/4K)",
+  "Dar pencerede kenar çubuğunu otomatik mini moda al": "Auto-collapse sidebar to mini mode on narrow windows",
+  "Kenar çubuğunu daralt / genişlet": "Collapse / expand sidebar",
   "HowLongToBeat Senkronizasyon & Aktarım": "HowLongToBeat Sync & Import",
   "Yalnızca Oyunlar kategorisini eşitler; yerel özel inceleme alt puanların, boss notların ve müziklerin daima korunur": "Syncs the Games category only; your local advanced sub-ratings, boss notes, and soundtracks are always preserved",
   "1. Kullanıcı Adı ile Hızlı Çekim": "1. Quick Pull by Username",
@@ -512,6 +524,10 @@ const PHRASE_TR_TO_EN = {
 
   // Plugin Security & Safe Mode
   "Eklenti Güvenlik Koruması": "Plugin Security Protection",
+  "Eklenti Koruması": "Plugin Protection",
+  "Eklenti Koruması (Güvenli Mod)": "Plugin Protection (Safe Mode)",
+  "Kapalı": "Off",
+  "Açık": "On",
   "Güvenli Mod": "Safe Mode",
   "Python Eklenti Güvenlik İncelemesi": "Python Plugin Security Inspection",
   "Yalnızca güvendiğin kaynaklardan yükle!": "Only install from trusted sources!",
@@ -649,7 +665,7 @@ const PHRASE_TR_TO_EN = {
   "Bu aşamada kayıt yok": "No events in this stage",
   "Zaman çizelgesi henüz boş": "Timeline is empty",
   "Kayıt bulunan aşamalar renkli yanar — herhangi bir aşamaya tıklayarak o aşamaya doğrudan yeni gelişme ekleyebilirsin.": "Stages with events light up — click any stage to add an event directly to it.",
-  "Yukarıdaki 6 aşamalı ilerleme şeridinden bir aşamaya tıklayarak ilk olayı (ör. 🔥 Çıkış Noktası) ekleyebilirsin!": "Click any stage in the 6-stage strip above to log the first event (e.g. 🔥 Origin)!",
+ "Yukarıdaki 6 aşamalı ilerleme şeridinden bir aşamaya tıklayarak ilk olayı (ör. Çıkış Noktası) ekleyebilirsin!":"Click any stage in the 6-stage strip above to log the first event (e.g. Origin)!",
   "Çıkış Noktası Ekle": "Add Origin Event",
   "Aç →": "Open →",
   "Başlangıç:": "Started:",
@@ -732,7 +748,7 @@ const PHRASE_TR_TO_EN = {
   "Daha Az ▴": "Show Less ▴",
   "Okuma görünümüne dön": "Back to reader view",
   "Özeti düzenle": "Edit synopsis",
-  "Henüz hikaye özeti eklenmedi — '📖 Özeti Çek' ile internetten getirebilir veya ✏️ ile kendin yazabilirsin.": "No synopsis yet — click '📖 Fetch Synopsis' or ✏️ to write your own.",
+ "Henüz hikaye özeti eklenmedi — ' Özeti Çek' ile internetten getirebilir veya ile kendin yazabilirsin.":"No synopsis yet — click ' Fetch Synopsis' or to write your own.",
   "Notlarım / Yorumum": "My Notes / Review",
   "Bölümleri Puanla": "Rate Episodes",
   "Vazgeç": "Cancel",
@@ -1165,10 +1181,10 @@ const PHRASE_TR_TO_EN = {
   "Kayıt silindi.": "Entry deleted.",
   "Bölüm silindi.": "Episode deleted.",
   "Müzik silindi.": "Track deleted.",
-  "Müzik kaydedildi 🎵": "Track saved 🎵",
+ "Müzik kaydedildi":"Track saved",
   "Ödül başlığı güncellendi ✓": "Award category updated ✓",
   "Ödül başlığı silindi.": "Award category deleted.",
-  "Yeni kazanan taçlandırıldı 👑": "New winner crowned 👑",
+ "Yeni kazanan taçlandırıldı":"New winner crowned",
   "Özel ödül listesi silindi.": "Custom award list deleted.",
   "Yerleşimler sıfırlandı.": "Tier placements reset.",
   "Takvim kaydı güncellendi ✓": "Calendar item updated ✓",
@@ -1176,46 +1192,46 @@ const PHRASE_TR_TO_EN = {
   "Drama dosyası güncellendi ✓": "Drama dossier updated ✓",
   "Drama dosyası silindi.": "Drama dossier deleted.",
   "Gelişme güncellendi ✓": "Event updated ✓",
-  "Gelişme zaman çizelgesine eklendi 🔥": "Event added to timeline 🔥",
+ "Gelişme zaman çizelgesine eklendi":"Event added to timeline",
   "Gelişme silindi.": "Event deleted.",
   "YouTube kaydı güncellendi ✓": "YouTube entry updated ✓",
-  "YouTube videosu arşive eklendi ▶️": "YouTube video added to archive ▶️",
+ "YouTube videosu arşive eklendi":"YouTube video added to archive",
   "YouTube kaydı silindi.": "YouTube entry deleted.",
   "GIF güncellendi ✓": "GIF updated ✓",
   "GIF yerel kasaya yüklendi ✓": "GIF uploaded to local vault ✓",
   "GIF yerelde önbelleğe alındı ✓": "GIF cached locally ✓",
-  "GIF bağlantısı panoya kopyalandı 📋": "GIF link copied to clipboard 📋",
+ "GIF bağlantısı panoya kopyalandı":"GIF link copied to clipboard",
   "Kapak görseli yüklendi ✓": "Cover image uploaded ✓",
-  "Kapak görseli yüklendi 🖼️": "Cover image uploaded 🖼️",
+ "Kapak görseli yüklendi":"Cover image uploaded",
   "Kapak seçildi ✓": "Cover selected ✓",
   "Yeni dikey kapak seçildi ✓": "New vertical cover selected ✓",
-  "Ekran görüntüsü eklendi 📸": "Screenshot added 📸",
-  "YouTube müzik başlığı çekildi 🎵": "YouTube track title fetched 🎵",
-  "YouTube kapağı ve başlığı çekildi ▶️": "YouTube cover & title fetched ▶️",
+ "Ekran görüntüsü eklendi":"Screenshot added",
+ "YouTube müzik başlığı çekildi":"YouTube track title fetched",
+ "YouTube kapağı ve başlığı çekildi":"YouTube cover & title fetched",
   "Video bilgileri ve HD thumbnail önbelleğe alındı ✓": "Video info & HD thumbnail cached ✓",
-  "Oyun inceleme kartı PNG olarak indirildi 📸": "Game review card exported as PNG 📸",
-  "Ödül afişi PNG olarak indirildi 📸": "Awards poster exported as PNG 📸",
-  "Bölüm Isı Haritası PNG olarak indirildi 📸": "Episode Heatmap exported as PNG 📸",
-  "Drama özet kartı PNG olarak indirildi 🖼️": "Drama summary card exported as PNG 🖼️",
-  "Markdown dosyası indirildi 📝": "Markdown file downloaded 📝",
-  "CSV dosyası indirildi 📄": "CSV file downloaded 📄",
+ "Oyun inceleme kartı PNG olarak indirildi":"Game review card exported as PNG",
+ "Ödül afişi PNG olarak indirildi":"Awards poster exported as PNG",
+ "Bölüm Isı Haritası PNG olarak indirildi":"Episode Heatmap exported as PNG",
+ "Drama özet kartı PNG olarak indirildi":"Drama summary card exported as PNG",
+ "Markdown dosyası indirildi":"Markdown file downloaded",
+ "CSV dosyası indirildi":"CSV file downloaded",
   "Eklenti kuruldu ✓": "Plugin installed ✓",
   "Eklenti kaldırıldı.": "Plugin removed.",
   "Eklenti ayarları kaydedildi ✓": "Plugin settings saved ✓",
-  "Sistem günlüğü temizlendi 🧹": "System logs cleared 🧹",
-  "Masaüstü Widget başlatılıyor 📌": "Launching Desktop Widget 📌",
+ "Sistem günlüğü temizlendi":"System logs cleared",
+ "Masaüstü Widget başlatılıyor":"Launching Desktop Widget",
   "Bulut yedekleme ayarları kaydedildi ✓": "Cloud backup settings saved ✓",
   "Bulut bağlantısı doğrulandı ✓": "Cloud connection verified ✓",
-  "Bulut yedeği tamamlandı ☁️": "Cloud backup completed ☁️",
-  "Google Drive bağlandı ☁️": "Google Drive connected ☁️",
+ "Bulut yedeği tamamlandı":"Cloud backup completed",
+ "Google Drive bağlandı":"Google Drive connected",
   "Google Drive bağlantısı kesildi.": "Google Drive disconnected.",
   "MAL API v2 ayarları kaydedildi ✓": "MAL API v2 settings saved ✓",
   "MAL API v2 testi başarılı ✓": "MAL API v2 test passed ✓",
   "MAL hesabı bağlandı ✓": "MAL account connected ✓",
   "MAL OAuth2 bağlantısı kesildi.": "MAL OAuth2 disconnected.",
   "MAL ile eşitleme tamamlandı ✓": "MAL sync completed ✓",
-  "Redirect URI kopyalandı 📋": "Redirect URI copied 📋",
-  "Google Drive Redirect URI kopyalandı 📋": "Google Drive Redirect URI copied 📋",
+ "Redirect URI kopyalandı":"Redirect URI copied",
+ "Google Drive Redirect URI kopyalandı":"Google Drive Redirect URI copied",
   "Çekiliyor...": "Fetching...",
   "Aranıyor...": "Searching...",
   "Hazırlanıyor...": "Preparing...",
@@ -1268,7 +1284,7 @@ const PHRASE_TR_TO_EN = {
   "Eserin genel çıkış tarihini internetten çek": "Fetch original release date online",
   "Orijinal İngilizce ve Türkçe çeviri arasında geç": "Toggle between original English and Turkish translation",
   "Kapağa ve notlara dokunmadan sadece hikaye özetini çek": "Fetch only story synopsis without touching cover or notes",
-  "Hikaye özetini buraya yazabilir veya yukarıdan '📖 Özeti Çek' ile internetten getirebilirsin...": "Write a story synopsis here or click '📖 Fetch Synopsis' above...",
+ "Hikaye özetini buraya yazabilir veya yukarıdan ' Özeti Çek' ile internetten getirebilirsin...":"Write a story synopsis here or click ' Fetch Synopsis' above...",
   "Nasıl buldun, ne zaman bıraktın, en sevdiğin sahne veya spoiler notların...": "Your thoughts, favorite scenes, or review notes...",
   "Seçili HLTB ortalamasını Genel sekmesindeki Toplam alana yaz": "Apply selected HLTB average to Total field in General tab",
   "Örn: 59.5": "e.g. 59.5",
@@ -1404,7 +1420,7 @@ const REGEX_TR_TO_EN = [
   [/^(\d{4}) Medya Ödüllerim$/, "My $1 Media Awards"],
   [/^(\d+) Özel Ödül Kategorisi$/, "$1 Custom Award Categories"],
   [/^\+(\d+) aday arasından seçildi$/, "Chosen from +$1 nominees"],
-  [/^🟩 (\d{4}) Tüketim Isı Haritası$/, "🟩 $1 Activity Heatmap"],
+  [/^ (\d{4}) Tüketim Isı Haritası$/,"$1 Activity Heatmap"],
   [/^Sezon (\d+)$/, "Season $1"],
   [/^Sezon (\d+) bölümlerini sil$/, "Delete Season $1 episodes"],
   [/^Sezon (\d+) silindi\.$/, "Season $1 deleted."],
@@ -1413,7 +1429,7 @@ const REGEX_TR_TO_EN = [
   [/^S(\d+) B(\d+)$/, "S$1 E$2"],
   [/^S(\d+) B(\d+) kaydedildi ✓$/, "S$1 E$2 saved ✓"],
   [/^S(\d+) B(\d+) silinsin mi\?$/, "Delete S$1 E$2?"],
-  [/^S(\d+) B(\d+)'e kadar tüm bölümler izlendi işaretlendi ✅$/, "Marked all episodes up to S$1 E$2 as watched ✅"],
+  [/^S(\d+) B(\d+)'e kadar tüm bölümler izlendi işaretlendi $/,"Marked all episodes up to S$1 E$2 as watched"],
   [/^Ödül #(\d+)$/, "Award #$1"],
   [/^\((\d+)g\)$/, "($1d)"],
   [/^(\d+) gün kaldı$/, "$1 days left"],
@@ -1423,9 +1439,9 @@ const REGEX_TR_TO_EN = [
   [/^Bitiş: (.+)$/, "Finished: $1"],
   [/^(\d+) tüketim aktivitesi$/, "$1 logged activities"],
   [/^(\d+) çıkış \/ plan$/, "$1 releases / plans"],
-  [/^(🔥 )?(\d+) çıkış\/plan$/, "$1$2 release/plan"],
-  [/^🔥 (\d+) drama gelişmesi$/, "🔥 $1 drama events"],
-  [/^📌 (\d+) gelişme$/, "📌 $1 events"],
+  [/^( )?(\d+) çıkış\/plan$/,"$1$2 release/plan"],
+  [/^ (\d+) drama gelişmesi$/,"$1 drama events"],
+  [/^ (\d+) gelişme$/,"$1 events"],
   [/^(\d+) kayıt$/, "$1 entries"],
   [/^Tümü \((\d+)\)$/, "All ($1)"],
   [/^Kütüphane: (.+)$/, "Library: $1"],
@@ -1438,15 +1454,15 @@ const REGEX_TR_TO_EN = [
   // Dynamic settings & status summaries
   [/^(\d+) MAL kaydında kapak eksik$/, "$1 MAL entries missing cover"],
   [/^(\d+) kapak yükseltilebilir, (\d+) çıkış tarihi eksik$/, "$1 covers upgradeable, $2 release dates missing"],
-  [/^📌 Şu an (\d+) kaydın genel çıkış tarihi eksik\.$/, "📌 Currently $1 entries are missing a release date."],
-  [/^✅ Arşivindeki tüm kayıtların çıkış tarihi dolu!$/, "✅ All entries in your archive have release dates!"],
-  [/^🔍 Algılananlar \((\d+)\): (.+)$/, (_, n, rest) => `🔍 Detected (${n}): ${rest.replace("WebView2 hazır ✓", "WebView2 ready ✓")}`],
-  [/^📄 (.+) \((.+) KB\) · Toplam: (\d+) · Hata: (\d+) · Uyarı: (\d+)$/, "📄 $1 ($2 KB) · Total: $3 · Errors: $4 · Warnings: $5"],
-  [/^📊 (\d+) dikey(.*) · (\d+) yatay · (\d+) eksik kapak \((\d+) kayıt dikeye yükseltilebilir\)$/, "📊 $1 vertical$2 · $3 landscape · $4 missing ($5 upgradeable)"],
-  [/^📁 Kullanıcı eklentileri: (.+)$/, "📁 User plugins: $1"],
+  [/^ Şu an (\d+) kaydın genel çıkış tarihi eksik\.$/,"Currently $1 entries are missing a release date."],
+  [/^ Arşivindeki tüm kayıtların çıkış tarihi dolu!$/,"All entries in your archive have release dates!"],
+  [/^ Algılananlar \((\d+)\): (.+)$/, (_, n, rest) => ` Detected (${n}): ${rest.replace("WebView2 hazır ✓","WebView2 ready ✓")}`],
+  [/^ (.+) \((.+) KB\) · Toplam: (\d+) · Hata: (\d+) · Uyarı: (\d+)$/,"$1 ($2 KB) · Total: $3 · Errors: $4 · Warnings: $5"],
+  [/^ (\d+) dikey(.*) · (\d+) yatay · (\d+) eksik kapak \((\d+) kayıt dikeye yükseltilebilir\)$/,"$1 vertical$2 · $3 landscape · $4 missing ($5 upgradeable)"],
+  [/^ Kullanıcı eklentileri: (.+)$/,"User plugins: $1"],
   [/^OAuth2 Bağlı(.*)$/, (_, rest) => `OAuth2 Connected${rest.replace("kayıt", "entries")}`],
-  [/^✅ Bağlı(.*)$/, (_, rest) => `✅ Connected${rest.replace("kayıt", "entries")}`],
-  [/^✅ API v2 Hazır \((.+)\)$/, "✅ API v2 Ready ($1)"],
+  [/^ Bağlı(.*)$/, (_, rest) => ` Connected${rest.replace("kayıt","entries")}`],
+  [/^ API v2 Hazır \((.+)\)$/,"API v2 Ready ($1)"],
   [/^Tek Tık Bağlantı Hazır · (\d+) kayıt(.*)$/, "One-Click Ready · $1 entries$2"],
   [/^(\d+) MAL kaydı bağlı(.*)$/, "$1 MAL entries linked$2"],
 
@@ -1456,33 +1472,33 @@ const REGEX_TR_TO_EN = [
   [/^"(.+)" özel ödül listesi kalıcı olarak silinsin mi\?$/, 'Permanently delete custom award list "$1"?'],
   [/^"(.+)" drama dosyası ve tüm zaman çizelgesi kalıcı olarak silinsin mi\?$/, 'Permanently delete drama "$1" and its entire timeline?'],
   [/^"(.+)" kullanıcı eklentisi kalıcı olarak silinsin mi\?$/, 'Permanently remove user plugin "$1"?'],
-  [/^"(.+)" eklendi 🏆$/, '"$1" added 🏆'],
-  [/^"(.+)" listesi oluşturuldu 🎖️$/, 'List "$1" created 🎖️'],
-  [/^"(.+)" dosyası açıldı 🔥$/, 'Dossier "$1" opened 🔥'],
-  [/^"(.+)" özel kriteri eklendi ✨$/, 'Custom criterion "$1" added ✨'],
-  [/^"(.+)" teması oluşturuldu ve etkinleştirildi 🎨$/, 'Theme "$1" created and enabled 🎨'],
-  [/^"(.+)" kütüphaneye eklendi ve başlatıldı ▶$/, '"$1" added to library and started ▶'],
-  [/^(\d+) ödül başlığı eklendi ✨$/, "$1 award categories added ✨"],
-  [/^(\d+) yapım puanlarına göre yerleştirildi ✨$/, "$1 entries placed by rating ✨"],
-  [/^(\d+) örnek kayıt eklendi ✨$/, "$1 sample entries added ✨"],
+  [/^"(.+)"eklendi $/, '"$1"added '],
+  [/^"(.+)"listesi oluşturuldu $/, 'List"$1"created '],
+  [/^"(.+)"dosyası açıldı $/, 'Dossier"$1"opened '],
+  [/^"(.+)"özel kriteri eklendi $/, 'Custom criterion"$1"added '],
+  [/^"(.+)"teması oluşturuldu ve etkinleştirildi $/, 'Theme"$1"created and enabled '],
+  [/^"(.+)"kütüphaneye eklendi ve başlatıldı $/, '"$1"added to library and started '],
+  [/^(\d+) ödül başlığı eklendi $/,"$1 award categories added"],
+  [/^(\d+) yapım puanlarına göre yerleştirildi $/,"$1 entries placed by rating"],
+  [/^(\d+) örnek kayıt eklendi $/,"$1 sample entries added"],
   [/^(\d+) kayıt başarıyla içe aktarıldı ✓$/, "$1 entries imported successfully ✓"],
-  [/^(\d+) kapak dikeye yükseltildi 🖼️$/, "$1 covers upgraded to vertical 🖼️"],
-  [/^(\d+) çıkış tarihi dolduruldu 📅$/, "$1 release dates filled 📅"],
+  [/^(\d+) kapak dikeye yükseltildi $/,"$1 covers upgraded to vertical"],
+  [/^(\d+) çıkış tarihi dolduruldu $/,"$1 release dates filled"],
   [/^(\d+) eklenti tarandı ✓$/, "$1 plugins scanned ✓"],
-  [/^HLTB süreleri çekildi: (.+) ⏱️$/, "HLTB times fetched: $1 ⏱️"],
-  [/^Toplam süre (.+) saat olarak ayarlandı ⏱️$/, "Total time set to $1 hrs ⏱️"],
-  [/^Alt puan ortalaması \((.+)\) ana puana uygulandı ✨$/, "Sub-rating average ($1) applied to main rating ✨"],
+  [/^HLTB süreleri çekildi: (.+) $/,"HLTB times fetched: $1"],
+  [/^Toplam süre (.+) saat olarak ayarlandı $/,"Total time set to $1 hrs"],
+  [/^Alt puan ortalaması \((.+)\) ana puana uygulandı $/,"Sub-rating average ($1) applied to main rating"],
   [/^Çıkış tarihi çekildi: (.+)$/, "Release date fetched: $1"],
   [/^Türler eklendi: (.+)$/, "Genres added: $1"],
-  [/^🎨 "(.+)" için alternatif dikey kapaklar\.\.\.$/, '🎨 Searching vertical covers for "$1"...'],
-  [/^🎨 "(.+)" — (\d+) kapak bulundu \(tıklayıp seç\)$/, '🎨 "$1" — $2 covers found (click to select)'],
-  [/^Kopyalandı: (.+) 📋$/, "Copied: $1 📋"],
+  [/^"(.+)"için alternatif dikey kapaklar\.\.\.$/, ' Searching vertical covers for"$1"...'],
+  [/^"(.+)"— (\d+) kapak bulundu \(tıklayıp seç\)$/, '"$1"— $2 covers found (click to select)'],
+  [/^Kopyalandı: (.+) $/,"Copied: $1"],
   [/^(.+) · Bölüm Isı Haritası & Puanlama$/, (_, prefix) => `${translatePhrase(prefix)} · Episode Heatmap & Ratings`],
   [/^(.+) açılıyor\.\.\.$/, "Opening $1..."],
 ];
 
-// Matches any leading symbol / emoji / "+ " prefix so "🎬 Filmler", "+ Yeni Kayıt Ekle",
-// "ℹ️ Bilgi ve Üstü", "+ 🔥 Çıkış Noktası Ekle" all translate cleanly without duplicating keys!
+// Matches any leading symbol / emoji /"+"prefix so"Filmler","+ Yeni Kayıt Ekle",
+//"ℹ️ Bilgi ve Üstü","+ Çıkış Noktası Ekle"all translate cleanly without duplicating keys!
 const LEADING_PREFIX_RX = /^([^\p{L}\p{N}\s\u0028\u005B"'«]+(?:\s*\uFE0F)?\s+)(.+)$/u;
 
 export function currentLang() {
@@ -1685,7 +1701,7 @@ export function applyLanguageToDom(lang) {
 
   const quickBtn = $("#btnQuickLang");
   if (quickBtn) {
-    quickBtn.textContent = clean === "en" ? "🇬🇧 EN" : "🇹🇷 TR";
+    quickBtn.innerHTML = clean === "en" ? "<i>translate</i> EN" : "<i>translate</i> TR";
     quickBtn.title = clean === "en" ? "Switch language to Turkish (Türkçe)" : "Dili İngilizce yap (English)";
   }
 
@@ -1705,7 +1721,11 @@ export function applyAppPreferences(prefs) {
   root.dataset.theme = p.theme || "dark";
   root.dataset.density = p.card_density || "normal";
   root.dataset.fontScale = p.font_scale || "normal";
+  root.dataset.layoutMode = p.layout_mode || "auto";
   root.dataset.reduceMotion = p.reduce_motion ? "1" : "0";
+  if (typeof actions.syncResponsiveSidebar === "function") {
+    actions.syncResponsiveSidebar();
+  }
   try {
     localStorage.setItem("medya_app_prefs_cache", JSON.stringify(p));
   } catch { /* ignore */ }

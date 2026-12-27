@@ -1,0 +1,25 @@
+  {% modal id="updateModal" dialog_cls="modal-update" title="Yeni Güncelleme Mevcut!" title_id="updModalTitle" icon="rocket_launch" close_id="btnCloseUpdateModal" %}
+      <div class="modal-body">
+        <div class="upd-version-bar">
+          <span class="upd-version-pill" id="updVersionPill">v2.5.0 → v2.6.0</span>
+          <span class="upd-date-text" id="updPublishedDate"></span>
+        </div>
+        <p class="panel-sub" style="margin:0 0 10px">Uygulama hiçbir şeyi otomatik kurmaz — yenilikleri inceleyip istersen aşağıdan indirebilir veya GitHub sayfasını açabilirsin.</p>
+        <div class="upd-section-title"><i>auto_awesome</i> Neler Yeni?</div>
+        <div class="upd-notes-box" id="updReleaseNotes"></div>
+        <div id="updAssetsSection" style="display:none">
+          <div class="upd-section-title" style="margin-top:12px"><i>inventory_2</i> İndirme Paketleri (GitHub)</div>
+          <div class="upd-assets-list" id="updAssetsList"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost btn-sm" id="btnUpdIgnoreVersion"><i>notifications_off</i> Bu Sürümü Hatırlatma</button>
+        <div class="modal-footer-right">
+          <button type="button" class="btn-secondary btn-sm" id="btnUpdCloseFooter">Kapat</button>
+          <button type="button" class="btn-primary btn-sm" id="btnUpdOpenRelease"><i>link</i> GitHub'da Gör &amp; İndir ↗</button>
+        </div>
+      </div>
+  {% endmodal %}
+
+  <!-- TOAST CONTAINER -->
+  <div class="toast-container" id="toastContainer"></div>

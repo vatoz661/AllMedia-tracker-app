@@ -1,0 +1,89 @@
+  <div class="modal-backdrop" id="awardModal" aria-hidden="true">
+    <div class="modal-card modal-award" role="dialog" aria-modal="true" aria-labelledby="awardModalTitle">
+      <div class="modal-header">
+        <h2 id="awardModalTitle"><i>military_tech</i> Yeni Ödül Başlığı</h2>
+        <button class="icon-btn" id="btnCloseAwardModal" title="Kapat (Esc)"><i>close</i></button>
+      </div>
+
+      <form id="awardForm" class="modal-body">
+        <input type="hidden" id="awId" />
+
+        <div class="form-row-award-head">
+          <div class="form-group">
+            <label for="awIcon">İkon</label>
+            <input type="text" id="awIcon" class="text-input aw-icon-input" value="trophy" maxlength="32" placeholder="trophy" />
+          </div>
+          <div class="form-group">
+            <label for="awTitle">Ödül Başlığı *</label>
+            <input type="text" id="awTitle" class="text-input" required placeholder="Örn: Yılın Oyunu, En İyi Müzik, En Büyük Sürpriz..." />
+          </div>
+        </div>
+
+        <div class="emoji-bar" id="awEmojiBar">
+          <button type="button" class="emoji-btn"><i>trophy</i></button>
+          <button type="button" class="emoji-btn"><i>workspace_premium</i></button>
+          <button type="button" class="emoji-btn"><i>stadia_controller</i></button>
+          <button type="button" class="emoji-btn"><i>movie</i></button>
+          <button type="button" class="emoji-btn"><i>tv</i></button>
+          <button type="button" class="emoji-btn"><i>auto_awesome</i></button>
+          <button type="button" class="emoji-btn"><i>comic_bubble</i></button>
+          <button type="button" class="emoji-btn"><i>book_2</i></button>
+          <button type="button" class="emoji-btn"><i>music_note</i></button>
+          <button type="button" class="emoji-btn"><i>menu_book</i></button>
+          <button type="button" class="emoji-btn"><i>palette</i></button>
+          <button type="button" class="emoji-btn"><i>swords</i></button>
+          <button type="button" class="emoji-btn"><i>sentiment_dissatisfied</i></button>
+          <button type="button" class="emoji-btn"><i>psychology</i></button>
+          <button type="button" class="emoji-btn"><i>sentiment_very_satisfied</i></button>
+          <button type="button" class="emoji-btn"><i>local_fire_department</i></button>
+          <button type="button" class="emoji-btn"><i>diamond</i></button>
+          <button type="button" class="emoji-btn"><i>heart_broken</i></button>
+        </div>
+
+        <div class="award-picker-box">
+          <div class="award-picker-header">
+            <div class="award-picker-tabs">
+              <button type="button" class="pill active" id="tabPickWinner"><i>trophy</i> Kazananı Seç</button>
+              <button type="button" class="pill" id="tabPickNominees"><i>military_tech</i> Adayları Seç (<span id="awNomCount">0</span>)</button>
+            </div>
+            <div class="award-picker-filters">
+              <input type="text" id="awSearchEntry" class="text-input text-sm" placeholder="Kütüphanede ara..." />
+              <select id="awCatFilter" class="select-input text-sm">
+                <option value="all">Tüm Kategoriler</option>
+                <option value="game">Oyunlar</option>
+                <option value="movie">Filmler</option>
+                <option value="series">Diziler</option>
+                <option value="anime">Animeler</option>
+                <option value="manga">Mangalar</option>
+                <option value="book">Kitaplar</option>
+                <option value="youtube">YouTube</option>
+                <option value="drama">Drama &amp; Skandal</option>
+              </select>
+              <label class="fav-toggle" style="padding:4px 8px;font-size:11.5px">
+                <input type="checkbox" id="awOnlyListYear" />
+                <span id="awYearFilterLabel">Sadece bu yıl</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="award-selected-summary" id="awSelectedSummary"></div>
+          <div class="award-entry-picker-grid" id="awEntryPickerGrid"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="awNote">Neden Kazandı? / Kısa Ödül Notu (Opsiyonel)</label>
+          <textarea id="awNote" class="textarea-input" rows="2" placeholder="Örn: Müzikleri, finali ve atmosferiyle yılın tartışmasız en iyisiydi..."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-danger-outline" id="btnDeleteAwardCategory" style="display:none"><i>delete</i> Başlığı Sil</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" id="btnCancelAwardModal">Vazgeç</button>
+            <button type="submit" class="btn-gold" id="btnSaveAwardCategory"><i>trophy</i> Başlığı Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- VISUAL COSMETIC / THEME BUILDER MODAL -->

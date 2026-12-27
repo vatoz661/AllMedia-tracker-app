@@ -6,6 +6,7 @@ import {
   state, $, esc, resolveCoverSrc, toast, api, parseTagsList, appendQuickTag, actions,
 } from "./core.js";
 import { GridRecyclerView, debounce } from "./recycler.js";
+import { EmptyState } from "./ui.js";
 
 let gifRecycler = null;
 
@@ -72,21 +73,18 @@ function renderGifsView() {
     return true;
   });
 
-  $("#gifCountText").textContent = `${list.length} GIF gösteriliyor${state.gifPerfMode ? " · ⚡ Performans Modu Açık (Üzerine gelince oynar)" : ""}`;
+  $("#gifCountText").textContent = `${list.length} GIF gösteriliyor${state.gifPerfMode ?" · Performans Modu Açık (Üzerine gelince oynar)" : ""}`;
   const grid = $("#gifGrid");
 
   if (!list.length) {
     pauseGifsRecycler();
     grid.className = "gif-grid";
-    grid.innerHTML = `
-      <div class="empty-state">
-        <div class="empty-icon">🎞️</div>
-        <h3>${allGifs.length ? "Eşleşen GIF bulunamadı" : "GIF Kasan henüz boş"}</h3>
-        <p>PC'den .gif/.webp yükle, Ctrl+V ile yapıştır veya Tenor/Giphy/GIF URL'si ekle; hepsi yerelde güvenle saklansın!</p>
-        <div class="empty-actions">
-          <button type="button" class="btn-primary" id="gifEmptyAdd">+ İlk GIF'ini Ekle</button>
-        </div>
-      </div>`;
+    grid.innerHTML = EmptyState({
+      iconName: "gif_box",
+      title: allGifs.length ? "Eşleşen GIF bulunamadı" : "GIF Kasan henüz boş",
+      subtitle: "PC'den .gif/.webp yükle, Ctrl+V ile yapıştır veya Tenor/Giphy/GIF URL'si ekle; hepsi yerelde güvenle saklansın!",
+      actionHtml: `<button type="button" class="btn-primary" id="gifEmptyAdd"><i>add</i> İlk GIF'ini Ekle</button>`,
+    });
     $("#gifEmptyAdd")?.addEventListener("click", () => openGifModal());
     return;
   }
@@ -107,7 +105,7 @@ function renderGifsView() {
         return `
           <article class="gif-card ${perfCls}" data-open-gif="${g.id}">
             <div class="gif-stage">
-              <span class="gif-badge-pill">${state.gifPerfMode ? "▶ GIF" : "GIF"}</span>
+              <span class="gif-badge-pill">${state.gifPerfMode ? "<i>play_arrow</i> GIF" : "GIF"}</span>
               <img src="${esc(src)}" alt="${esc(g.title)}" loading="lazy" decoding="async" class="gif-img" />
               ${state.gifPerfMode ? `<canvas class="gif-freeze-canvas"></canvas>` : ""}
               <button type="button" class="poster-fav-btn ${g.favorite ? "is-fav" : ""}" data-gif-fav="${g.id}" title="Favori">★</button>
@@ -118,8 +116,8 @@ function renderGifsView() {
               </div>
               ${tags.length ? `<div class="yt-tags-row">${tags.map((t) => `<span class="mini-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
               <div class="gif-card-actions">
-                <button type="button" class="btn-secondary btn-xs" data-gif-copy="${g.id}" title="Linki panoya kopyala">📋 Kopyala</button>
-                <a class="btn-secondary btn-xs" href="${esc(src)}" download="${esc(g.title.replace(/[^a-z0-9çğıöşü_-]+/gi, "-") || "animasyon")}.gif" data-gif-dl="1" style="text-decoration:none" title="GIF dosyasını indir">⬇️ İndir</a>
+                <button type="button" class="btn-secondary btn-xs" data-gif-copy="${g.id}" title="Linki panoya kopyala"><i>content_copy</i> Kopyala</button>
+                <a class="btn-secondary btn-xs" href="${esc(src)}" download="${esc(g.title.replace(/[^a-z0-9çğıöşü_-]+/gi, "-") || "animasyon")}.gif" data-gif-dl="1" style="text-decoration:none" title="GIF dosyasını indir"><i>download</i> İndir</a>
               </div>
             </div>
           </article>`;
@@ -155,7 +153,7 @@ function openGifModal(gif = null) {
   state.editingGifId = gif ? gif.id : null;
   $("#gifForm").reset();
   if (gif) {
-    $("#gifModalTitle").textContent = "✏️ GIF'i Düzenle";
+    $("#gifModalTitle").textContent = "GIF'i Düzenle";
     $("#gifId").value = gif.id;
     $("#gifLocalUrl").value = gif.gif_url;
     $("#gifRemoteUrl").value = gif.source_url || "";
@@ -168,7 +166,7 @@ function openGifModal(gif = null) {
     updateGifPreview(gif.gif_url);
     $("#btnDeleteGif").style.display = "inline-flex";
   } else {
-    $("#gifModalTitle").textContent = "🎞️ Yeni GIF Ekle";
+    $("#gifModalTitle").textContent = "Yeni GIF Ekle";
     $("#gifId").value = "";
     $("#gifLocalUrl").value = "";
     $("#gifWidth").value = 0;
@@ -222,7 +220,7 @@ async function cacheGifFromUrl() {
   }
   const btn = $("#btnGifCacheUrl");
   btn.disabled = true;
-  btn.textContent = "⏳ İndiriliyor...";
+  btn.textContent = "İndiriliyor...";
   try {
     const res = await api("/api/gifs/cache", {
       method: "POST",
@@ -237,7 +235,7 @@ async function cacheGifFromUrl() {
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "📥 Önbelleğe Al";
+    btn.textContent = "Önbelleğe Al";
   }
 }
 
@@ -270,7 +268,7 @@ async function saveGifFromModal(ev) {
       toast("GIF güncellendi ✓", "success");
     } else {
       await api("/api/gifs", { method: "POST", body: JSON.stringify(payload) });
-      toast("GIF kasaya eklendi 🎞️", "success");
+      toast("GIF kasaya eklendi", "success");
     }
     closeGifModal();
     await loadGifs();
@@ -317,7 +315,7 @@ export function bindGifEvents() {
       const textToCopy = g.source_url || (window.location.origin + g.gif_url);
       try {
         await navigator.clipboard.writeText(textToCopy);
-        toast("GIF bağlantısı panoya kopyalandı 📋", "success");
+        toast("GIF bağlantısı panoya kopyalandı", "success");
       } catch {
         prompt("Bağlantıyı kopyala:", textToCopy);
       }

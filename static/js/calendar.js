@@ -14,11 +14,11 @@ const FULL_MONTHS_TR = [
 ];
 
 const EVENT_TYPE_LABEL = {
-  release: "🚀 Yeni Çıkış",
-  reminder: "🔔 Hatırlatıcı",
-  custom: "📌 Planlanan",
-  planned: "📌 Backlog Planı",
-  episode_air: "📺 Bölüm Yayını",
+  release: "Yeni Çıkış",
+  reminder: "Hatırlatıcı",
+  custom: "Planlanan",
+  planned: "Backlog Planı",
+  episode_air: "Bölüm Yayını",
 };
 
 const calState = {
@@ -75,12 +75,12 @@ export async function loadAndRenderCalendar() {
 
 function renderCalendarStats() {
   const st = calState.data?.stats || { total_activities: 0, active_days: 0, max_day: null, current_streak: 0, longest_streak: 0 };
-  $("#calHeatmapHeading").textContent = `🟩 ${calState.year} Tüketim Isı Haritası`;
+  $("#calHeatmapHeading").textContent = ` ${calState.year} Tüketim Isı Haritası`;
   $("#calStatsRow").innerHTML = `
-    <span class="cal-stat-chip">🟩 Aktif Gün: <strong>${st.active_days}</strong></span>
-    <span class="cal-stat-chip">⚡ Toplam Aktivite: <strong>${st.total_activities}</strong></span>
-    <span class="cal-stat-chip streak">🔥 Seri: <strong>${st.current_streak} gün</strong> <small style="color:var(--text-dim)">(En uzun: ${st.longest_streak})</small></span>
-    ${st.max_day ? `<span class="cal-stat-chip">🏆 En Yoğun: <strong>${formatDateTR(st.max_day.date)} (${st.max_day.count})</strong></span>` : ""}
+    <span class="cal-stat-chip"><i>square</i> Aktif Gün: <strong>${st.active_days}</strong></span>
+    <span class="cal-stat-chip"><i>bolt</i> Toplam Aktivite: <strong>${st.total_activities}</strong></span>
+    <span class="cal-stat-chip streak"><i>local_fire_department</i> Seri: <strong>${st.current_streak} gün</strong> <small style="color:var(--text-dim)">(En uzun: ${st.longest_streak})</small></span>
+    ${st.max_day ? `<span class="cal-stat-chip"><i>trophy</i> En Yoğun: <strong>${formatDateTR(st.max_day.date)} (${st.max_day.count})</strong></span>` : ""}
   `;
 }
 
@@ -149,8 +149,8 @@ function renderGithubHeatmap() {
     ].filter(Boolean).join(" ");
     const tipParts = [formatDateTR(c.date)];
     tipParts.push(c.actCount > 0 ? `${c.actCount} aktivite` : "Aktivite yok");
-    if (c.schedCount > 0) tipParts.push(`${c.hasHighSched ? "🔥 " : ""}${c.schedCount} çıkış/plan`);
-    if (c.dramaCount > 0) tipParts.push(`🔥 ${c.dramaCount} drama gelişmesi`);
+    if (c.schedCount > 0) tipParts.push(`${c.hasHighSched ?" " : ""}${c.schedCount} çıkış/plan`);
+    if (c.dramaCount > 0) tipParts.push(` ${c.dramaCount} drama gelişmesi`);
     return `<button type="button" class="${cls}" data-cal-select="${c.date}" title="${esc(tipParts.join(" · "))}"></button>`;
   }).join("");
 
@@ -222,7 +222,7 @@ function renderMonthCalendar() {
     for (const s of scheds.slice(0, 2)) {
       const cat = CATEGORIES[s.category] || CATEGORIES.game;
       const isHigh = s.priority === "high";
-      combinedChips.push(`<span class="cal-mini-chip ${isHigh ? "prio-high" : ""}" style="--mc:${cat.color}" title="${esc(s.title)}">${isHigh ? "🔥" : cat.icon} ${esc(s.title)}</span>`);
+      combinedChips.push(`<span class="cal-mini-chip ${isHigh ? "prio-high" : ""}" style="--mc:${cat.color}" title="${esc(s.title)}">${isHigh ? "<i>local_fire_department</i>" : cat.icon} ${esc(s.title)}</span>`);
     }
     if (dramas.length && combinedChips.length < 2) {
       const d0 = dramas[0];
@@ -271,9 +271,9 @@ function renderSelectedDayPanel() {
   const scheds = calState.data?.scheduled_days?.[dt] || [];
   const dramas = calState.data?.drama_days?.[dt] || [];
 
-  $("#calSelectedDayTitle").textContent = `📌 ${formatDateTR(dt)}`;
+  $("#calSelectedDayTitle").textContent = ` ${formatDateTR(dt)}`;
   const subBits = [`${acts.length} aktivite`, `${scheds.length} çıkış / plan`];
-  if (dramas.length) subBits.push(`🔥 ${dramas.length} drama`);
+  if (dramas.length) subBits.push(` ${dramas.length} drama`);
   $("#calSelectedDaySub").textContent = subBits.join(" · ");
 
   const wrap = $("#calDayContent");
@@ -287,15 +287,15 @@ function renderSelectedDayPanel() {
     const sortedScheds = [...scheds].sort(
       (a, b) => getPriorityMeta(b.priority).rank - getPriorityMeta(a.priority).rank
     );
-    html += `<div class="cal-group-label">🚀 Çıkışlar, Planlananlar &amp; Yayınlar</div>`;
+    html += `<div class="cal-group-label"><i>rocket_launch</i> Çıkışlar, Planlananlar &amp; Yayınlar</div>`;
     html += sortedScheds.map((s) => {
       const cat = CATEGORIES[s.category] || CATEGORIES.game;
       const isCustom = s.source === "custom";
       const isHigh = s.priority === "high";
       const linked = Boolean(s.linked_entry_id);
       const actionsHtml = isCustom
-        ? `${!linked ? `<button type="button" class="btn-secondary btn-xs" data-cal-promote="${s.id}" title="Kütüphaneye ekle ve başlat">▶ Başlat</button>` : `<span style="font-size:11px;color:var(--success);font-weight:700">✓ Kütüphanede</span>`}
-           <button type="button" class="btn-ghost btn-xs" data-cal-edit="${s.id}" title="Düzenle">✏️</button>`
+        ? `${!linked ? `<button type="button" class="btn-secondary btn-xs" data-cal-promote="${s.id}" title="Kütüphaneye ekle ve başlat"><i>play_arrow</i> Başlat</button>` : `<span style="font-size:11px;color:var(--success);font-weight:700">✓ Kütüphanede</span>`}
+           <button type="button" class="btn-ghost btn-xs" data-cal-edit="${s.id}" title="Düzenle"><i>edit</i></button>`
         : (s.entry_id ? `<button type="button" class="btn-ghost btn-xs" data-cal-open-entry="${s.entry_id}" title="Kaydı aç">Aç ↗</button>` : "");
 
       return `
@@ -316,7 +316,7 @@ function renderSelectedDayPanel() {
   }
 
   if (acts.length) {
-    html += `<div class="cal-group-label">🟩 Tüketilen İçerikler</div>`;
+    html += `<div class="cal-group-label"><i>square</i> Tüketilen İçerikler</div>`;
     html += acts.map((a) => {
       const cat = CATEGORIES[a.category] || CATEGORIES.game;
       return `
@@ -335,7 +335,7 @@ function renderSelectedDayPanel() {
   }
 
   if (dramas.length) {
-    html += `<div class="cal-group-label" style="color:#fb7185">🔥 Drama &amp; Skandal Gelişmeleri</div>`;
+    html += `<div class="cal-group-label" style="color:#fb7185"><i>local_fire_department</i> Drama &amp; Skandal Gelişmeleri</div>`;
     html += dramas.map((dr) => `
       <div class="cal-item-card clickable" style="--ic:${dr.stage_color || "#f43f5e"}" data-cal-open-drama="${dr.drama_id}">
         <div class="cal-item-cover">
@@ -410,13 +410,13 @@ function renderUpcomingList() {
           <div class="cal-item-title">${esc(item.title)}</div>
           <div class="cal-item-sub">
             ${renderPriorityBadge(item.priority)}
-            <span>📅 ${formatDateTR(item.event_date)}</span>
+            <span><i>calendar_month</i> ${formatDateTR(item.event_date)}</span>
             <span>· ${EVENT_TYPE_LABEL[item.event_type] || "Çıkış"}</span>
           </div>
         </div>
         <div class="cal-item-actions">
           <span class="countdown-pill ${pillCls}">${pillTxt}</span>
-          ${item.source === "custom" && !item.linked_entry_id ? `<button type="button" class="btn-secondary btn-xs" data-cal-promote="${item.id}" title="Kütüphaneye al ve başlat">▶</button>` : ""}
+          ${item.source === "custom" && !item.linked_entry_id ? `<button type="button" class="btn-secondary btn-xs" data-cal-promote="${item.id}" title="Kütüphaneye al ve başlat"><i>play_arrow</i></button>` : ""}
         </div>
       </div>`;
   }).join("");
@@ -428,7 +428,7 @@ function setCalModalCategory(cat) {
   calState.modalCategory = cat;
   $$("#calCatPicker .cat-chip").forEach((c) => c.classList.toggle("active", c.dataset.calCat === cat));
   const ph = $("#calCoverPlaceholder");
-  if (ph) ph.textContent = (CATEGORIES[cat] || CATEGORIES.game).icon;
+  if (ph) ph.innerHTML = (CATEGORIES[cat] || CATEGORIES.game).icon;
 }
 
 function setCalModalPriority(prio) {
@@ -467,7 +467,7 @@ async function handleCalCoverSearch() {
   const btn = $("#btnCalCoverSearch");
   const resWrap = $("#calCoverResults");
   btn.disabled = true;
-  btn.textContent = "⏳ Aranıyor...";
+  btn.textContent = "Aranıyor...";
   resWrap.innerHTML = `<div style="grid-column:1/-1;color:var(--text-muted);font-size:12px">İnternetten kapak ve çıkış tarihi aranıyor...</div>`;
   try {
     const data = await api(`/api/search?category=${encodeURIComponent(calState.modalCategory)}&q=${encodeURIComponent(q)}`);
@@ -509,13 +509,13 @@ async function handleCalCoverSearch() {
           if (hintEl) {
             const srcTxt = item.release_source ? ` (${item.release_source})` : "";
             if (item.release_date_kind === "next_episode") {
-              hintEl.textContent = `📺 Sıradaki bölüm tarihi çekildi: ${item.release_date_label || formatDateTR(item.release_date)}${srcTxt}`;
+              hintEl.textContent = `Sıradaki bölüm tarihi çekildi: ${item.release_date_label || formatDateTR(item.release_date)}${srcTxt}`;
               hintEl.className = "cal-release-hint next-ep";
             } else if (item.release_date_exact) {
               hintEl.textContent = `✓ Kesin çıkış tarihi bulundu${srcTxt}`;
               hintEl.className = "cal-release-hint exact";
             } else {
-              hintEl.textContent = `⚠️ Tahmini tarih (${item.release_date_label}) — kesin gün belli olunca güncelleyebilirsin${srcTxt}`;
+              hintEl.textContent = `Tahmini tarih (${item.release_date_label}) — kesin gün belli olunca güncelleyebilirsin${srcTxt}`;
               hintEl.className = "cal-release-hint approx";
             }
           }
@@ -549,7 +549,7 @@ async function handleCalCoverSearch() {
         if (filledCover && filledDate) {
           toast("Kapak + çıkış tarihi dolduruldu ✓", "success");
         } else if (filledDate) {
-          toast("Çıkış tarihi dolduruldu 📅", "success");
+          toast("Çıkış tarihi dolduruldu", "success");
         } else if (filledCover) {
           toast("Kapak seçildi ✓", "success");
         }
@@ -560,7 +560,7 @@ async function handleCalCoverSearch() {
     resWrap.innerHTML = `<div style="grid-column:1/-1;color:#fda4af;font-size:12px">Hata: ${esc(err.message)}</div>`;
   } finally {
     btn.disabled = false;
-    btn.textContent = "🌐 İnternetten Bul";
+    btn.textContent = "İnternetten Bul";
   }
 }
 
@@ -627,7 +627,7 @@ async function saveCalendarEventFromModal(ev) {
       toast("Takvim kaydı güncellendi ✓", "success");
     } else {
       await api("/api/calendar/events", { method: "POST", body: JSON.stringify(payload) });
-      toast("Takvime eklendi 📅", "success");
+      toast("Takvime eklendi", "success");
     }
     const targetYear = parseInt(payload.event_date.slice(0, 4), 10);
     const targetMonth = parseInt(payload.event_date.slice(5, 7), 10) - 1;
@@ -708,7 +708,7 @@ export function bindCalendarEvents() {
           method: "POST",
           body: JSON.stringify({ status: "in_progress" }),
         });
-        toast(res.already_linked ? "Bu yapım zaten kütüphanende!" : `"${res.entry.title}" kütüphaneye eklendi ve başlatıldı ▶`, "success");
+        toast(res.already_linked ?"Bu yapım zaten kütüphanende!" : `"${res.entry.title}"kütüphaneye eklendi ve başlatıldı`, "success");
         await actions.loadEntries();
         await loadAndRenderCalendar();
       } catch (err) {

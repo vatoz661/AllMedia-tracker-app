@@ -1,0 +1,71 @@
+      <section class="view" id="view-tierlist">
+        <div class="tier-toolbar panel">
+          <div class="tier-toolbar-row">
+            <div class="tier-filters">
+              <div class="field-inline">
+                <label for="tierYear">Yıl</label>
+                <select id="tierYear" class="select-input"></select>
+              </div>
+              <div class="field-inline">
+                <label for="tierCategory">Kategori</label>
+                <select id="tierCategory" class="select-input">
+                  <option value="all">Tüm Kategoriler</option>
+                  <option value="game">Oyunlar</option>
+                  <option value="movie">Filmler</option>
+                  <option value="series">Diziler</option>
+                  <option value="anime">Animeler</option>
+                  <option value="manga">Mangalar</option>
+                  <option value="book">Kitaplar</option>
+                  <option value="youtube">YouTube Videoları</option>
+                  <option value="drama">Drama & Skandal</option>
+                </select>
+              </div>
+              <div class="field-inline">
+                <label for="tierScope">Dahil Et</label>
+                <select id="tierScope" class="select-input">
+                  <option value="completed">Sadece Bitirdiklerim</option>
+                  <option value="active_completed">Bitenler + Devam Edenler</option>
+                  <option value="all">Tüm Kayıtlar</option>
+                </select>
+              </div>
+              <div class="field-inline grow">
+                <label for="tierTitleInput">Liste Başlığı</label>
+                <input type="text" id="tierTitleInput" class="text-input" placeholder="Örn: 2026 Yıl Sonu Tier Listem" />
+              </div>
+            </div>
+
+            <div class="tier-actions">
+              <button class="btn-secondary btn-sm" id="btnTierAutoFill" title="Kayıtların puanlarına göre S-F kademelerine otomatik yerleştir">
+                Puana Göre sırala
+              </button>
+              <button class="btn-secondary btn-sm" id="btnTierAddRow" title="Yeni kademe satırı ekle">
+                Yeni Kademe
+              </button>
+              <button class="btn-ghost btn-sm" id="btnTierReset" title="Tüm öğeleri havuza geri gönder">
+                Sıfırla
+              </button>
+              <button class="btn-primary btn-sm" id="btnTierExportPng">
+                PNG İndir
+              </button>
+            </div>
+          </div>
+          <div class="tier-hint">
+            <span>Kartları kademelere <strong>sürükleyip bırakabilir</strong> veya bir karta tıklayıp hızlıca kademe (S/A/B/C/D/F) atayabilirsin. Değişiklikler otomatik kaydedilir.</span>
+            <span class="save-indicator" id="tierSaveState">Kaydedildi <i>check</i></span>
+          </div>
+        </div>
+
+        <div class="tier-board" id="tierBoard"></div>
+
+        <div class="panel tier-pool-panel">
+          <div class="panel-header">
+            <div>
+              <h2><i>inventory_2</i> Sıralanmamış Havuz (<span id="tierPoolCount">0</span>)</h2>
+              <p class="panel-sub">Seçili yıl ve kategoriye uyan ama henüz kademeye yerleştirilmemiş kayıtlar</p>
+            </div>
+          </div>
+          <div class="tier-pool dropzone" id="tierPool" data-tier="__pool__"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: PERSONAL AWARDS (GAME AWARDS STYLE) -->

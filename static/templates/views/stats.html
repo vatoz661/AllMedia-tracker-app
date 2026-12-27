@@ -1,0 +1,48 @@
+      <section class="view" id="view-stats">
+        <div class="stats-header-bar panel">
+          <div>
+            <h2 id="statsHeading">Yıl Özeti</h2>
+            <p class="panel-sub">Bitirdiğin yapımlar, harcadığın süreler ve favorilerin</p>
+          </div>
+          <div class="field-inline">
+            <label for="statsYearSelect">Dönem</label>
+            <select id="statsYearSelect" class="select-input"></select>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="statsKpis"></div>
+
+        <div class="stats-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2><i>calendar_month</i> Aylara Göre Bitirilenler</h2>
+                <p class="panel-sub">Yıl içindeki tamamlanma tempon</p>
+              </div>
+            </div>
+            <div class="month-chart" id="statsMonthChart"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2><i>radar</i> Kategori Dağılımı &amp; Toplam Süre/Miktar</h2>
+                <p class="panel-sub">Kategorilere göre bitirilenler ve ilerleme toplamları</p>
+              </div>
+            </div>
+            <div class="cat-stats-bars" id="statsCatBars"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2><i>star_shine</i> En Yüksek Puanlı Yapımlar</h2>
+              <p class="panel-sub">Bu dönemin yıldızları</p>
+            </div>
+          </div>
+          <div class="top-rated-grid" id="statsTopRated"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: SETTINGS & BACKUP -->

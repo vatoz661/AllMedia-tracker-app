@@ -1,0 +1,207 @@
+  <div class="modal-backdrop" id="episodesModal" aria-hidden="true">
+    <div class="modal-card modal-episodes" role="dialog" aria-modal="true" aria-labelledby="epModalTitle">
+      <div class="modal-header ep-modal-header">
+        <div class="ep-header-show">
+          <div class="ep-header-poster" id="epHeaderPoster"></div>
+          <div>
+            <h2 id="epModalTitle">Bölüm Puanlama</h2>
+            <p class="panel-sub" id="epModalSub">SeriesGraph tarzı bölüm ısı haritası &amp; notlar</p>
+          </div>
+        </div>
+        <div class="ep-header-actions">
+          <button type="button" class="btn-primary btn-sm" id="btnEpExportPng"><i>photo_prints</i> Isı Haritası (PNG)</button>
+          <button type="button" class="icon-btn" id="btnCloseEpisodesModal" title="Kapat (Esc)"><i>cancel</i></button>
+        </div>
+      </div>
+
+      <div class="modal-body ep-modal-body">
+        <!-- Mode Tabs inside Episodes Modal (Episodes Heatmap vs OP/ED/OST Music) -->
+        <div class="ep-modal-tabs" id="epModalTabs">
+          <button type="button" class="adv-tab active" data-ep-mtab="episodes"><i>analytics</i> Bölümler &amp; Isı Haritası</button>
+          <button type="button" class="adv-tab" data-ep-mtab="ost">
+            <i>music_note</i> OP / ED / OST Müzikler <span class="adv-tab-badge" id="epOstTabBadge" style="display:none"></span>
+          </button>
+        </div>
+
+        <!-- TAB 1: EPISODES HEATMAP & DETAILED EDITOR -->
+        <div id="epMainPane" class="ep-tab-pane active">
+          <!-- Stats & Apply Average -->
+          <div class="ep-stats-strip" id="epStatsStrip"></div>
+
+          <!-- Starred Favorite Episodes Shelf -->
+          <div class="adv-fav-shelf" id="epFavShelf" style="display:none"></div>
+
+          <!-- Toolbar -->
+          <div class="ep-toolbar">
+            <div class="ep-toolbar-left">
+              <div class="ep-add-inline">
+                <label for="epAddSeason">Sezon</label>
+                <input type="number" id="epAddSeason" class="text-input text-sm ep-num-in" min="1" max="99" value="1" />
+                <label for="epAddCount">Bölüm</label>
+                <input type="number" id="epAddCount" class="text-input text-sm ep-num-in" min="1" max="500" value="12" />
+                <button type="button" class="btn-secondary btn-sm" id="btnEpBulkAdd"><i>add</i> Ekle</button>
+              </div>
+              <button type="button" class="btn-secondary btn-sm" id="btnEpFetchOnline" title="Seçili opsiyonlara göre bölüm detaylarını çek">
+                <i>arrow_cool_down</i> Çek
+              </button>
+              <button type="button" class="btn-ghost btn-sm" id="btnEpToggleFetchOpts" title="Hangi bölüm detaylarının çekileceğini seç">
+                <i>settings</i> Ayarlar
+              </button>
+            </div>
+
+            <div class="ep-toolbar-right">
+              <label class="w-inline-check" title="Bölümleri izlendi işaretledikçe ana kaydın ilerleme sayacını otomatik güncelle">
+                <input type="checkbox" id="epAutoSyncProg" checked />
+                <span>İlerlemeyi eşitle</span>
+              </label>
+              <div class="view-toggle">
+                <button type="button" class="vt-btn active" data-ep-view="heatmap" title="Isı Haritası"><i>grid_on</i></button>
+                <button type="button" class="vt-btn" data-ep-view="list" title="Bölüm Listesi"><i>menu</i></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Optional Fetch Controls Drawer -->
+          <div class="ep-fetch-opts" id="epFetchOptsBar" style="display:none">
+            <label class="w-inline-check"><input type="checkbox" id="epOptTitles" checked /> <span>İsimler</span></label>
+            <label class="w-inline-check"><input type="checkbox" id="epOptDates" checked /> <span>Yayın Tarihi &amp; Süre</span></label>
+            <label class="w-inline-check"><input type="checkbox" id="epOptFiller" checked /> <span>Filler / Recap</span></label>
+            <label class="w-inline-check"><input type="checkbox" id="epOptOverwrite" /> <span>Mevcut isimleri güncelle</span></label>
+            <select id="epOptSource" class="select-input text-sm" title="Kaynak">
+              <option value="auto">Otomatik (TMDB varsa önce TMDB)</option>
+              <option value="free">Sadece Ücretsiz (AniList / Jikan / TVMaze)</option>
+              <option value="tmdb">Sadece TMDB</option>
+            </select>
+          </div>
+
+          <!-- Heatmap / List Area -->
+          <div class="ep-canvas-area" id="epCanvasArea"></div>
+
+          <!-- Color Legend -->
+          <div class="ep-legend">
+            <span class="leg-item"><i style="background:#38bdf8"></i> 9.0+ Başyapıt</span>
+            <span class="leg-item"><i style="background:#10b981"></i> 8.0–8.9 Çok İyi</span>
+            <span class="leg-item"><i style="background:#eab308"></i> 7.0–7.9 İyi</span>
+            <span class="leg-item"><i style="background:#f97316"></i> 5.5–6.9 Orta</span>
+            <span class="leg-item"><i style="background:#ef4444"></i> &lt;5.5 Zayıf</span>
+            <span class="leg-item"><i style="background:#263550"></i> İzlenen</span>
+            <span class="leg-item"><i style="background:#121a2b;border:1px solid rgba(148,163,184,0.3)"></i> İzlenmedi</span>
+            <span class="leg-item"><b style="color:#facc15"><i>star</i></b> Favori Bölüm</span>
+            <span class="leg-item"><b class="leg-badge-f">F</b> Filler &nbsp;<b class="leg-badge-r">R</b> Recap</span>
+          </div>
+
+          <!-- Active Episode Quick Editor Panel -->
+          <div class="ep-editor-panel" id="epEditorPanel" style="display:none">
+            <div class="ep-editor-top">
+              <div class="ep-editor-heading">
+                <span class="ep-code-badge" id="epEdCode">S1 B1</span>
+                <input type="text" id="epEdTitle" class="text-input text-sm ep-ed-title-in" placeholder="Bölüm adı (opsiyonel)..." />
+                <label class="ep-fav-toggle-pill" title="En Sevdiğim Bölüm olarak işaretle">
+                  <input type="checkbox" id="epEdFavorite" />
+                  <span><i>favorite</i> En Sevdiğim</span>
+                </label>
+              </div>
+              <div class="ep-editor-nav">
+                <button type="button" class="btn-secondary btn-xs" id="btnEpPrev" title="Önceki bölüm">← Önceki</button>
+                <button type="button" class="btn-secondary btn-xs" id="btnEpNext" title="Sonraki bölüm">Sonraki →</button>
+                <button type="button" class="btn-danger-outline btn-xs" id="btnEpDeleteOne" title="Bu bölümü sil"><i>delete</i></button>
+              </div>
+            </div>
+
+            <div class="ep-quick-scores" id="epQuickScores"></div>
+
+            <div class="ep-editor-bottom">
+              <div class="ep-editor-controls">
+                <div class="ep-slider-wrap">
+                  <span>Puan: <strong id="epEdScoreVal">Puansız</strong></span>
+                  <input type="range" id="epEdScoreSlider" min="0" max="10" step="0.5" value="0" class="range-input" />
+                </div>
+                <label class="w-inline-check">
+                  <input type="checkbox" id="epEdWatched" />
+                  <span><i>task_alt</i> İzlendi</span>
+                </label>
+                <button type="button" class="btn-secondary btn-xs" id="btnEpToggleSubRatings" title="Bu bölüm için hikaye, animasyon, müzik gibi alt puanlar ver">
+                  <i>palette</i> Bölüm Alt Puanları
+                </button>
+                <button type="button" class="btn-secondary btn-xs" id="btnEpMarkUpTo" title="İlk bölümden bu bölüme kadar hepsini izlendi işaretle">
+                  ⏮️ Buraya Kadar İzlendi
+                </button>
+              </div>
+
+              <!-- Collapsible Per-Episode Sub-Ratings Drawer -->
+              <div class="ep-subratings-drawer" id="epSubRatingsDrawer" style="display:none">
+                <div class="ep-sub-head-bar">
+                  <span id="epSubAvgText">Bölüm alt puanları</span>
+                  <button type="button" class="btn-primary btn-xs" id="btnEpApplySubAvg" disabled><i>auto_awesome</i> Ortalamayı Bölüm Puanına Uygula</button>
+                </div>
+                <div class="ep-sub-grid" id="epSubRatingsGrid"></div>
+              </div>
+
+              <div class="ep-meta-edit-row">
+                <div class="ep-meta-field">
+                  <label for="epEdAirDate"><i>calendar_month</i> Yayın Tarihi</label>
+                  <input type="date" id="epEdAirDate" class="text-input text-sm" />
+                </div>
+                <div class="ep-meta-field">
+                  <label for="epEdRuntime">⏱️ Süre (dk)</label>
+                  <input type="number" id="epEdRuntime" class="text-input text-sm ep-num-in" min="0" max="600" placeholder="24" />
+                </div>
+                <label class="w-inline-check"><input type="checkbox" id="epEdFiller" /> <span><i>warning</i> Filler</span></label>
+                <label class="w-inline-check"><input type="checkbox" id="epEdRecap" /> <span><i>repeat</i> Recap</span></label>
+                <label class="w-inline-check" title="Bölüm listesinde notu bulanıklaştırır, tıklayınca açılır"><input type="checkbox" id="epEdSpoiler" /> <span><i>visibility_off</i> Spoiler Gizle</span></label>
+              </div>
+
+              <!-- Quick Episode Tags -->
+              <div class="ep-tags-edit-row">
+                <input type="text" id="epEdTags" class="text-input text-sm" style="max-width:260px" placeholder="Bölüm etiketi (ör. Plot Twist, Final...)" />
+                <div class="quick-tag-chips" id="epQuickTagChips">
+                  <button type="button" class="qt-chip" data-ep-qtag="Plot Twist">+ Plot Twist</button>
+                  <button type="button" class="qt-chip" data-ep-qtag="Final">+ Final</button>
+                  <button type="button" class="qt-chip" data-ep-qtag="İkonik Sahne">+ İkonik Sahne</button>
+                  <button type="button" class="qt-chip" data-ep-qtag="Duygusal">+ Duygusal</button>
+                  <button type="button" class="qt-chip" data-ep-qtag="Aksiyon">+ Aksiyon</button>
+                  <button type="button" class="qt-chip" data-ep-qtag="Komik">+ Komik</button>
+                </div>
+              </div>
+
+              <div class="ep-note-row">
+                <input type="text" id="epEdNote" class="text-input text-sm grow" placeholder="Bu bölüm hakkında notun / reaksiyonun..." />
+                <button type="button" class="btn-primary btn-sm" id="btnEpSaveOne"><i>save</i> Kaydet</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: OP / ED / OST SOUNDTRACKS FOR ANIME & SERIES -->
+        <div id="epOstPane" class="ep-tab-pane" style="display:none">
+          <div class="adv-add-card">
+            <div class="ep-ost-add-grid">
+              <select id="epOstKind" class="select-input text-sm">
+                <option value="op">Opening (OP)</option>
+                <option value="ed">Ending (ED)</option>
+                <option value="ost">OST / Sahne Müziği</option>
+                <option value="insert">Insert Song</option>
+              </select>
+              <input type="text" id="epOstTitle" class="text-input text-sm" placeholder="Müzik adı (Örn: Idol — YOASOBI, Unravel...)" />
+              <div class="online-search-row">
+                <input type="url" id="epOstUrl" class="text-input text-sm grow" placeholder="YouTube / Spotify linki (ops.)..." />
+                <button type="button" class="btn-secondary btn-xs" id="btnEpOstYtFetch" title="YouTube linkinden şarkı adını çek"><i>bolt</i> Ad Çek</button>
+              </div>
+            </div>
+            <div class="adv-add-bottom">
+              <input type="text" id="epOstNote" class="text-input text-sm grow" placeholder="Hangi sezon/bölümde çalıyor veya kısa notun..." />
+              <label class="w-inline-check" style="white-space:nowrap">
+                <input type="checkbox" id="epOstFav" checked />
+                <span><i>star</i> Favori</span>
+              </label>
+              <button type="button" class="btn-primary btn-sm" id="btnEpAddOst">+ Müzik Ekle</button>
+            </div>
+          </div>
+
+          <div class="adv-items-list" id="epOstList" style="max-height:380px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AWARD CATEGORY EDITOR MODAL -->

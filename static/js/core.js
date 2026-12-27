@@ -2,22 +2,25 @@
    Medya Günlüğü — Core State, Constants & Shared Utilities
    ============================================================ */
 
+import { icon, iconHtml } from "./icons.js";
+
 export const actions = {};
 
 const CATEGORIES = {
-  game:   { label: "Oyunlar",  singular: "Oyun",  icon: "🎮", color: "#38bdf8", grad: ["#0284c7", "#312e81"], unit: "saat",  activeVerb: "Oynuyorum", metaLabel: "Platform",         metaPlaceholder: "PC, Steam, PS5, Switch..." },
-  movie:  { label: "Filmler",  singular: "Film",  icon: "🎬", color: "#f43f5e", grad: ["#e11d48", "#4c1d95"], unit: "dk",    activeVerb: "İzliyorum", metaLabel: "Yönetmen / Yer",   metaPlaceholder: "Yönetmen veya platform..." },
-  series: { label: "Diziler",  singular: "Dizi",  icon: "📺", color: "#a855f7", grad: ["#9333ea", "#1e3a8a"], unit: "bölüm", activeVerb: "İzliyorum", metaLabel: "Platform / Sezon", metaPlaceholder: "Netflix, HBO, 2. Sezon..." },
-  anime:  { label: "Animeler", singular: "Anime", icon: "🌸", color: "#ec4899", grad: ["#db2777", "#3b0764"], unit: "bölüm", activeVerb: "İzliyorum", metaLabel: "Stüdyo / Sezon",   metaPlaceholder: "Madhouse, MAPPA..." },
-  manga:   { label: "Mangalar", singular: "Manga",   icon: "🗯️", color: "#f59e0b", grad: ["#d97706", "#7c2d12"], unit: "bölüm", activeVerb: "Okuyorum",  metaLabel: "Yazar / Çizer",    metaPlaceholder: "Takehiko Inoue, Kentaro Miura..." },
-  book:    { label: "Kitaplar", singular: "Kitap",   icon: "📚", color: "#10b981", grad: ["#059669", "#064e3b"], unit: "sayfa", activeVerb: "Okuyorum",  metaLabel: "Yazar / Yayınevi", metaPlaceholder: "Frank Herbert, İthaki..." },
-  youtube: { label: "YouTube",  singular: "YouTube", icon: "▶️", color: "#ef4444", grad: ["#dc2626", "#450a0a"], unit: "dk",    activeVerb: "İzliyorum", metaLabel: "Kanal",            metaPlaceholder: "Kanal adı..." },
+  game:    { label: "Oyunlar",  singular: "Oyun",    icon: icon("stadia_controller"), iconName: "stadia_controller", color: "#38bdf8", grad: ["#0284c7", "#312e81"], unit: "saat",  activeVerb: "Oynuyorum", metaLabel: "Platform",         metaPlaceholder: "PC, Steam, PS5, Switch..." },
+  movie:   { label: "Filmler",  singular: "Film",    icon: icon("movie"),             iconName: "movie",             color: "#f43f5e", grad: ["#e11d48", "#4c1d95"], unit: "dk",    activeVerb: "İzliyorum", metaLabel: "Yönetmen / Yer",   metaPlaceholder: "Yönetmen veya platform..." },
+  series:  { label: "Diziler",  singular: "Dizi",    icon: icon("tv"),                iconName: "tv",                color: "#a855f7", grad: ["#9333ea", "#1e3a8a"], unit: "bölüm", activeVerb: "İzliyorum", metaLabel: "Platform / Sezon", metaPlaceholder: "Netflix, HBO, 2. Sezon..." },
+  anime:   { label: "Animeler", singular: "Anime",   icon: icon("auto_awesome"),      iconName: "auto_awesome",      color: "#ec4899", grad: ["#db2777", "#3b0764"], unit: "bölüm", activeVerb: "İzliyorum", metaLabel: "Stüdyo / Sezon",   metaPlaceholder: "Madhouse, MAPPA..." },
+  manga:   { label: "Mangalar", singular: "Manga",   icon: icon("comic_bubble"),      iconName: "comic_bubble",      color: "#f59e0b", grad: ["#d97706", "#7c2d12"], unit: "bölüm", activeVerb: "Okuyorum",  metaLabel: "Yazar / Çizer",    metaPlaceholder: "Takehiko Inoue, Kentaro Miura..." },
+  book:    { label: "Kitaplar", singular: "Kitap",   icon: icon("book_2"),            iconName: "book_2",            color: "#10b981", grad: ["#059669", "#064e3b"], unit: "sayfa", activeVerb: "Okuyorum",  metaLabel: "Yazar / Yayınevi", metaPlaceholder: "Frank Herbert, İthaki..." },
+  youtube: { label: "YouTube",  singular: "YouTube", icon: icon("smart_display"),     iconName: "smart_display",     color: "#ef4444", grad: ["#dc2626", "#450a0a"], unit: "dk",    activeVerb: "İzliyorum", metaLabel: "Kanal",            metaPlaceholder: "Kanal adı..." },
 };
 
 const DRAMA_CAT_META = {
   label: "Drama & Skandal",
   singular: "Drama",
-  icon: "🔥",
+  icon: icon("local_fire_department"),
+  iconName: "local_fire_department",
   color: "#f97316",
   grad: ["#ea580c", "#7f1d1d"],
 };
@@ -25,17 +28,17 @@ const DRAMA_CAT_META = {
 const CLASSIC_CATEGORIES = ["game", "movie", "series", "anime", "manga", "book"];
 
 const STATUS_META = {
-  in_progress: { label: "Devam Ediyor", icon: "⚡" },
-  completed:   { label: "Bitirdim",     icon: "✅" },
-  planned:     { label: "Planlıyorum",  icon: "📌" },
-  on_hold:     { label: "Beklemede",    icon: "⏸️" },
-  dropped:     { label: "Bıraktım",     icon: "❌" },
+  in_progress: { label: "Devam Ediyor", icon: icon("play_circle"),  iconName: "play_circle" },
+  completed:   { label: "Bitirdim",     icon: icon("check_circle"), iconName: "check_circle" },
+  planned:     { label: "Planlıyorum",  icon: icon("bookmark"),     iconName: "bookmark" },
+  on_hold:     { label: "Beklemede",    icon: icon("pause_circle"), iconName: "pause_circle" },
+  dropped:     { label: "Bıraktım",     icon: icon("cancel"),       iconName: "cancel" },
 };
 
 const PRIORITY_META = {
-  high:   { label: "Çok Bekliyorum", short: "Çok Beklenen", icon: "🔥", rank: 3, color: "#f97316" },
-  medium: { label: "İlgimi Çekiyor", short: "İlgimi Çekiyor", icon: "⭐", rank: 2, color: "#38bdf8" },
-  low:    { label: "Belki Bakarım",  short: "Belki",          icon: "👀", rank: 1, color: "#94a3b8" },
+  high:   { label: "Çok Bekliyorum", short: "Çok Beklenen",  icon: icon("local_fire_department"), iconName: "local_fire_department", rank: 3, color: "#f97316" },
+  medium: { label: "İlgimi Çekiyor", short: "İlgimi Çekiyor", icon: icon("star"),                 iconName: "star",                  rank: 2, color: "#38bdf8" },
+  low:    { label: "Belki Bakarım",  short: "Belki",          icon: icon("visibility"),           iconName: "visibility",            rank: 1, color: "#94a3b8" },
 };
 
 function getPriorityMeta(prio) {
@@ -58,47 +61,47 @@ const EXTRA_TIER_COLORS = ["#ec4899", "#14b8a6", "#f97316", "#64748b", "#ef4444"
 
 const AWARD_TEMPLATES = {
   mixed: [
-    { icon: "🏆", title: "Yılın En İyisi (Genel)" },
-    { icon: "🎮", title: "Yılın Oyunu (GOTY)" },
-    { icon: "🎬", title: "Yılın Filmi" },
-    { icon: "📺", title: "Yılın Dizisi" },
-    { icon: "🌸", title: "Yılın Animesi" },
-    { icon: "🗯️", title: "Yılın Mangası" },
-    { icon: "📚", title: "Yılın Kitabı" },
-    { icon: "💎", title: "Yılın Gizli Hazinesi" },
+    { icon: "trophy", title: "Yılın En İyisi (Genel)" },
+    { icon: "stadia_controller", title: "Yılın Oyunu (GOTY)" },
+    { icon: "movie", title: "Yılın Filmi" },
+    { icon: "tv", title: "Yılın Dizisi" },
+    { icon: "auto_awesome", title: "Yılın Animesi" },
+    { icon: "comic_bubble", title: "Yılın Mangası" },
+    { icon: "book_2", title: "Yılın Kitabı" },
+    { icon: "diamond", title: "Yılın Gizli Hazinesi" },
   ],
   game_awards: [
-    { icon: "🏆", title: "Yılın Oyunu (GOTY)" },
-    { icon: "📖", title: "En İyi Hikaye / Anlatım" },
-    { icon: "🎨", title: "En İyi Sanat Yönetimi" },
-    { icon: "🎵", title: "En İyi Müzik / Soundtrack" },
-    { icon: "⚔️", title: "En İyi Aksiyon / Oynanış" },
-    { icon: "👑", title: "En İyi Boss / Unutulmaz An" },
-    { icon: "💎", title: "En İyi Bağımsız (Indie) Oyun" },
-    { icon: "🔥", title: "En Çok Saat Gömdüğüm Oyun" },
+    { icon: "trophy", title: "Yılın Oyunu (GOTY)" },
+    { icon: "menu_book", title: "En İyi Hikaye / Anlatım" },
+    { icon: "palette", title: "En İyi Sanat Yönetimi" },
+    { icon: "music_note", title: "En İyi Müzik / Soundtrack" },
+    { icon: "swords", title: "En İyi Aksiyon / Oynanış" },
+    { icon: "workspace_premium", title: "En İyi Boss / Unutulmaz An" },
+    { icon: "diamond", title: "En İyi Bağımsız (Indie) Oyun" },
+    { icon: "local_fire_department", title: "En Çok Saat Gömdüğüm Oyun" },
   ],
   anime_manga: [
-    { icon: "👑", title: "Yılın Animesi" },
-    { icon: "🗯️", title: "Yılın Mangası" },
-    { icon: "🎨", title: "En İyi Animasyon / Çizim" },
-    { icon: "🎵", title: "En İyi Opening / OST" },
-    { icon: "⚔️", title: "En İyi Dövüş Sahnesi" },
-    { icon: "😭", title: "En Duygusal Bölüm / Final" },
+    { icon: "workspace_premium", title: "Yılın Animesi" },
+    { icon: "comic_bubble", title: "Yılın Mangası" },
+    { icon: "palette", title: "En İyi Animasyon / Çizim" },
+    { icon: "music_note", title: "En İyi Opening / OST" },
+    { icon: "swords", title: "En İyi Dövüş Sahnesi" },
+    { icon: "favorite", title: "En Duygusal Bölüm / Final" },
   ],
   fun_personal: [
-    { icon: "🤯", title: "En Büyük Sürpriz / Plot Twist" },
-    { icon: "😭", title: "En Çok Duygulandıran" },
-    { icon: "😂", title: "En Çok Güldüren" },
-    { icon: "🔥", title: "Başından Kalkamadığım Yapım" },
-    { icon: "💎", title: "Beklediğimden Çok Daha İyi Çıkan" },
-    { icon: "💔", title: "Yılın Hayal Kırıklığı" },
+    { icon: "psychology", title: "En Büyük Sürpriz / Plot Twist" },
+    { icon: "favorite", title: "En Çok Duygulandıran" },
+    { icon: "sentiment_very_satisfied", title: "En Çok Güldüren" },
+    { icon: "local_fire_department", title: "Başından Kalkamadığım Yapım" },
+    { icon: "diamond", title: "Beklediğimden Çok Daha İyi Çıkan" },
+    { icon: "heart_broken", title: "Yılın Hayal Kırıklığı" },
   ],
   drama_year: [
-    { icon: "🔥", title: "Yılın En Büyük Draması" },
-    { icon: "🎙️", title: "Yılın En Kötü Özür Videosu" },
-    { icon: "🤯", title: "En Büyük İfşa / Plot Twist" },
-    { icon: "🍿", title: "En Uzun Süren Kaos" },
-    { icon: "⚖️", title: "En Tatmin Edici Sonuç" },
+    { icon: "local_fire_department", title: "Yılın En Büyük Draması" },
+    { icon: "mic", title: "Yılın En Kötü Özür Videosu" },
+    { icon: "psychology", title: "En Büyük İfşa / Plot Twist" },
+    { icon: "theaters", title: "En Uzun Süren Kaos" },
+    { icon: "balance", title: "En Tatmin Edici Sonuç" },
   ],
 };
 
@@ -202,6 +205,8 @@ const state = {
     theme: "dark",
     card_density: "normal",
     font_scale: "normal",
+    layout_mode: "auto",
+    auto_mini_sidebar: true,
     reduce_motion: false,
     startup_view: "dashboard",
     default_library_mode: "grid",
@@ -470,7 +475,15 @@ function toast(msg, type = "info") {
   const wrap = $("#toastContainer");
   const el = document.createElement("div");
   el.className = `toast ${type}`;
-  el.textContent = coreTranslator ? coreTranslator(msg) : msg;
+  const toastIcons = {
+    success: "check_circle",
+    error: "error",
+    warning: "warning",
+    info: "info",
+  };
+  const translated = coreTranslator ? coreTranslator(msg) : msg;
+  const ico = toastIcons[type] || "info";
+  el.innerHTML = `${icon(ico, "ic-sm")} <span>${esc(translated)}</span>`;
   wrap.appendChild(el);
   setTimeout(() => {
     el.style.opacity = "0";
@@ -564,7 +577,7 @@ function renderTimestampNotesHtml(notes, sourceUrl) {
       const secs = parseTimestampToSec(match);
       const jumpUrl = buildYoutubeTimestampUrl(sourceUrl, secs);
       const tip = en ? `Open on YouTube at ${match}` : `${match} saniyesinde YouTube'da aç`;
-      return `<button type="button" class="ts-chip" data-yt-open="${esc(jumpUrl)}" title="${tip}">⏱️ ${match} ↗</button>`;
+      return `<button type="button" class="ts-chip" data-yt-open="${esc(jumpUrl)}" title="${tip}"><i>timer</i> ${match} ↗</button>`;
     })
     .replace(/\n/g, "<br/>");
 }
@@ -593,14 +606,14 @@ function formatReleaseBadgeHtml(item) {
     const lbl = item.release_date_label
       ? `${esc(item.release_date_label)}: `
       : (en ? "Next episode: " : "Sıradaki bölüm: ");
-    return `<span class="rel-date-badge next-ep">📺 ${lbl}${esc(formatDateTR(item.release_date))}${src}</span>`;
+    return `<span class="rel-date-badge next-ep"><i>tv</i> ${lbl}${esc(formatDateTR(item.release_date))}${src}</span>`;
   }
   if (item.release_date_exact) {
-    return `<span class="rel-date-badge exact">📅 ${esc(formatDateTR(item.release_date))}${src}</span>`;
+    return `<span class="rel-date-badge exact"><i>calendar_month</i> ${esc(formatDateTR(item.release_date))}${src}</span>`;
   }
   const approxLbl = item.release_date_label || formatDateTR(item.release_date);
   const estLbl = en ? "Estimated" : "Tahmini";
-  return `<span class="rel-date-badge approx">📅 ~${esc(approxLbl)} (${estLbl})${src}</span>`;
+  return `<span class="rel-date-badge approx"><i>calendar_month</i> ~${esc(approxLbl)} (${estLbl})${src}</span>`;
 }
 
 function appendReleaseDateNote(textareaEl, item) {

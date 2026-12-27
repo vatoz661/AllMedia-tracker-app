@@ -9,6 +9,7 @@ import {
 } from "./core.js";
 import { dramaToVirtualItem } from "./dramas.js";
 import { GridRecyclerView, debounce } from "./recycler.js";
+import { iconHtml, EmptyState } from "./ui.js";
 
 let awardPickerRecycler = null;
 
@@ -50,14 +51,14 @@ function populateAwardListSelect() {
   const customOnly = state.awardsCustomLists.filter((l) => !builtInKeys.has(l.list_key));
 
   let html = `<optgroup label="Yıllık Törenler">`;
-  html += years.map((y) => `<option value="year:${y}">🏆 ${y} Ödülleri</option>`).join("");
-  html += `<option value="all">👑 Tüm Zamanlar Ödülleri</option>`;
+  html += years.map((y) => `<option value="year:${y}"> ${y} Ödülleri</option>`).join("");
+  html += `<option value="all"> Tüm Zamanlar Ödülleri</option>`;
   html += `</optgroup>`;
 
   if (customOnly.length) {
     html += `<optgroup label="Özel Listelerim">`;
     html += customOnly.map((l) =>
-      `<option value="${esc(l.list_key)}">🎖️ ${esc(l.title || l.list_key)}</option>`
+      `<option value="${esc(l.list_key)}"> ${esc(l.title || l.list_key)}</option>`
     ).join("");
     html += `</optgroup>`;
   }
@@ -122,17 +123,17 @@ function renderAwardsGrid() {
   const entryMap = buildAwardItemMap();
 
   if (!state.awardsItems.length) {
-    grid.innerHTML = `
-      <div class="empty-state" style="border-color:rgba(250,204,21,0.3)">
-        <div class="empty-icon">🎖️</div>
-        <h3>Henüz ödül başlığı eklemedin</h3>
-        <p>The Game Awards gibi kendi kategorilerini oluştur ("Yılın Oyunu", "En İyi Müzik", "En Büyük Plot Twist"...) ve her başlık için kazananını seç!</p>
-        <div class="empty-actions">
-          <button type="button" class="btn-gold" id="awEmptyAdd">+ İlk Başlığını Oluştur</button>
-          <button type="button" class="btn-secondary" id="awEmptyMixed">✨ Genel Medya Şablonunu Yükle</button>
-          <button type="button" class="btn-secondary" id="awEmptyGame">🎮 Game Awards Şablonunu Yükle</button>
-        </div>
-      </div>`;
+    grid.innerHTML = EmptyState({
+      iconName: "military_tech",
+      style: "border-color:rgba(250,204,21,0.3)",
+      title: "Henüz ödül başlığı eklemedin",
+      subtitle: 'The Game Awards gibi kendi kategorilerini oluştur ("Yılın Oyunu", "En İyi Müzik", "En Büyük Plot Twist"...) ve her başlık için kazananını seç!',
+      actionHtml: `
+        <button type="button" class="btn-gold" id="awEmptyAdd"><i>add</i> İlk Başlığını Oluştur</button>
+        <button type="button" class="btn-secondary" id="awEmptyMixed"><i>auto_awesome</i> Genel Medya Şablonunu Yükle</button>
+        <button type="button" class="btn-secondary" id="awEmptyGame"><i>stadia_controller</i> Game Awards Şablonunu Yükle</button>
+      `,
+    });
     $("#awEmptyAdd")?.addEventListener("click", () => openAwardModal());
     $("#awEmptyMixed")?.addEventListener("click", () => applyAwardTemplate("mixed"));
     $("#awEmptyGame")?.addEventListener("click", () => applyAwardTemplate("game_awards"));
@@ -149,18 +150,18 @@ function renderAwardsGrid() {
     if (winner) {
       const cat = getAwardCatMeta(winner.category);
       const scoreBadge = winner.is_drama
-        ? `<span class="rating-badge">${"🔥".repeat(Math.max(1, Math.min(5, winner.severity || 3)))}</span>`
+        ? `<span class="rating-badge">${"<i>local_fire_department</i>".repeat(Math.max(1, Math.min(5, winner.severity || 3)))}</span>`
         : (winner.rating > 0 ? `<span class="rating-badge">★ ${formatNumber(winner.rating)}</span>` : "");
       winnerHtml = `
         <div class="award-winner-box" data-edit-award="${esc(aw.id)}">
           <div class="award-winner-poster">${renderPosterHtml(winner, true)}</div>
           <div class="award-winner-info">
-            <span class="winner-crown-tag">👑 Kazanan</span>
+            <span class="winner-crown-tag"><i>workspace_premium</i> Kazanan</span>
             <div class="award-winner-name">${esc(winner.title)}</div>
             <div class="award-winner-meta">
               <span style="color:${cat.color}">${cat.icon} ${cat.singular}</span>
               ${scoreBadge}
-              ${winner.end_date ? `<span>📅 ${formatDateTR(winner.end_date)}</span>` : ""}
+              ${winner.end_date ? `<span><i>calendar_month</i> ${formatDateTR(winner.end_date)}</span>` : ""}
             </div>
             ${aw.note ? `<div class="award-winner-note">“${esc(aw.note)}”</div>` : ""}
           </div>
@@ -168,7 +169,7 @@ function renderAwardsGrid() {
     } else {
       winnerHtml = `
         <div class="award-empty-slot" data-edit-award="${esc(aw.id)}">
-          <span style="font-size:24px">🏆</span>
+          <span style="font-size:24px"><i>trophy</i></span>
           <strong>Kazanan Seçilmedi</strong>
           <span style="font-size:12px">Kütüphanenden kazanan ve adayları seçmek için tıkla</span>
         </div>`;
@@ -176,7 +177,7 @@ function renderAwardsGrid() {
 
     const nomineesHtml = nominees.length ? `
       <div class="award-nominees-bar">
-        <div class="award-nominees-label">🎖️ Diğer Adaylar (Taçlandırmak için tıkla)</div>
+        <div class="award-nominees-label"><i>military_tech</i> Diğer Adaylar (Taçlandırmak için tıkla)</div>
         <div class="award-nominees-chips">
           ${nominees.map((n) => `
             <button type="button" class="nominee-chip" data-crown-award="${esc(aw.id)}" data-crown-entry="${n.id}" title="${esc(n.title)} — Kazanan yap">
@@ -190,17 +191,17 @@ function renderAwardsGrid() {
       <article class="award-card" data-award-id="${esc(aw.id)}">
         <div class="award-card-head">
           <div class="award-card-title-wrap">
-            <div class="award-icon-badge">${esc(aw.icon || "🏆")}</div>
+            <div class="award-icon-badge">${iconHtml(aw.icon, "trophy")}</div>
             <div>
               <div class="award-card-kicker">Ödül #${idx + 1}</div>
               <div class="award-card-title">${esc(aw.title)}</div>
             </div>
           </div>
           <div class="award-card-tools">
-            ${idx > 0 ? `<button type="button" class="award-tool-btn" data-aw-move="${esc(aw.id)}" data-dir="-1" title="Öne Al">↑</button>` : ""}
-            ${idx < state.awardsItems.length - 1 ? `<button type="button" class="award-tool-btn" data-aw-move="${esc(aw.id)}" data-dir="1" title="Sona Al">↓</button>` : ""}
-            <button type="button" class="award-tool-btn" data-edit-award="${esc(aw.id)}" title="Düzenle / Kazanan Seç">✏️</button>
-            <button type="button" class="award-tool-btn" data-del-award="${esc(aw.id)}" title="Başlığı Sil">✕</button>
+            ${idx > 0 ? `<button type="button" class="award-tool-btn" data-aw-move="${esc(aw.id)}" data-dir="-1" title="Öne Al"><i>arrow_upward</i></button>` : ""}
+            ${idx < state.awardsItems.length - 1 ? `<button type="button" class="award-tool-btn" data-aw-move="${esc(aw.id)}" data-dir="1" title="Sona Al"><i>arrow_downward</i></button>` : ""}
+            <button type="button" class="award-tool-btn" data-edit-award="${esc(aw.id)}" title="Düzenle / Kazanan Seç"><i>edit</i></button>
+            <button type="button" class="award-tool-btn" data-del-award="${esc(aw.id)}" title="Başlığı Sil"><i>close</i></button>
           </div>
         </div>
         ${winnerHtml}
@@ -229,7 +230,7 @@ function applyAwardTemplate(templateKey) {
   if (added > 0) {
     renderAwardsGrid();
     scheduleAwardsSave();
-    toast(`${added} ödül başlığı eklendi ✨`, "success");
+    toast(`${added} ödül başlığı eklendi`, "success");
   } else {
     toast("Bu şablondaki tüm başlıklar zaten listende var.", "info");
   }
@@ -253,7 +254,7 @@ async function createCustomAwardList() {
       awards: [],
     }),
   });
-  toast(`"${cleanName}" listesi oluşturuldu 🎖️`, "success");
+  toast(`"${cleanName}"listesi oluşturuldu`, "success");
   await loadAndRenderAwards();
 }
 
@@ -278,7 +279,7 @@ function openAwardModal(award = null) {
 
   $("#awardForm").reset();
   $("#awId").value = award?.id || "";
-  $("#awIcon").value = award?.icon || "🏆";
+  $("#awIcon").value = award?.icon || "trophy";
   $("#awTitle").value = award?.title || "";
   $("#awNote").value = award?.note || "";
   $("#awSearchEntry").value = "";
@@ -296,7 +297,7 @@ function openAwardModal(award = null) {
     $("#awYearFilterLabel").textContent = "Tüm Yıllar";
   }
 
-  $("#awardModalTitle").textContent = award ? "✏️ Ödül Başlığını Düzenle" : "🎖️ Yeni Ödül Başlığı Ekle";
+  $("#awardModalTitle").textContent = award ?"Ödül Başlığını Düzenle" : "Yeni Ödül Başlığı Ekle";
   $("#btnDeleteAwardCategory").style.display = award ? "inline-flex" : "none";
 
   $("#awardModal").classList.add("open");
@@ -331,9 +332,9 @@ function renderAwardEntryPicker() {
 
   const summaryEl = $("#awSelectedSummary");
   summaryEl.innerHTML = `
-    <span><strong>🏆 Kazanan:</strong> ${winner ? `<span style="color:#fde047">${esc(winner.title)}</span> <button type="button" class="link-btn" id="btnClearAwWinner">(Kaldır)</button>` : "Seçilmedi"}</span>
+    <span><strong><i>trophy</i> Kazanan:</strong> ${winner ? `<span style="color:#fde047">${esc(winner.title)}</span> <button type="button" class="link-btn" id="btnClearAwWinner">(Kaldır)</button>` : "Seçilmedi"}</span>
     <span style="opacity:0.35">|</span>
-    <span><strong>🎖️ Adaylar:</strong> ${nomNames.length ? esc(nomNames.join(", ")) : "Yok (opsiyonel)"}</span>
+    <span><strong><i>military_tech</i> Adaylar:</strong> ${nomNames.length ? esc(nomNames.join(", ")) : "Yok (opsiyonel)"}</span>
   `;
   $("#btnClearAwWinner")?.addEventListener("click", () => {
     state.awardDraftWinnerId = null;
@@ -381,13 +382,13 @@ function renderAwardEntryPicker() {
         const isWinner = String(state.awardDraftWinnerId) === String(e.id);
         const isNominee = state.awardDraftNomineeIds.some((nid) => String(nid) === String(e.id));
         const subMetric = e.is_drama
-          ? ` · ${"🔥".repeat(Math.max(1, Math.min(5, e.severity || 3)))}`
+          ?` · ${"".repeat(Math.max(1, Math.min(5, e.severity || 3)))}`
           : (e.rating > 0 ? ` · ★${formatNumber(e.rating)}` : "");
         return `
           <button type="button" class="aw-pick-item ${isWinner ? "is-winner" : (isNominee ? "is-nominee" : "")}" data-pick-entry="${esc(String(e.id))}">
             <div class="aw-pick-thumb">${renderPosterHtml(e, true)}</div>
             <div class="aw-pick-info">
-              <div class="aw-pick-title">${isWinner ? "👑 " : (isNominee ? "🎖️ " : "")}${esc(e.title)}</div>
+              <div class="aw-pick-title">${isWinner ? "<i>workspace_premium</i> " : (isNominee ? "<i>military_tech</i> " : "")}${esc(e.title)}</div>
               <div class="aw-pick-sub">${cat.icon} ${cat.singular}${subMetric}</div>
             </div>
           </button>`;
@@ -406,7 +407,7 @@ function saveAwardFromModal(ev) {
   }
   const item = {
     id: state.editingAwardId || ("aw_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6)),
-    icon: ($("#awIcon").value.trim() || "🏆").slice(0, 8),
+    icon: ($("#awIcon").value.trim() || "<i>trophy</i>").slice(0, 8),
     title,
     winner_id: state.awardDraftWinnerId,
     nominee_ids: state.awardDraftNomineeIds.filter((id) => id !== state.awardDraftWinnerId),
@@ -419,7 +420,7 @@ function saveAwardFromModal(ev) {
     toast("Ödül başlığı güncellendi ✓", "success");
   } else {
     state.awardsItems.push(item);
-    toast(`"${title}" eklendi 🏆`, "success");
+    toast(`"${title}"eklendi`, "success");
   }
 
   closeAwardModal();
@@ -434,7 +435,7 @@ async function exportAwardsToPng() {
   }
   const btn = $("#btnAwardsExportPng");
   btn.disabled = true;
-  btn.textContent = "⏳ Hazırlanıyor...";
+  btn.textContent = "Hazırlanıyor...";
 
   try {
     const entryMap = buildAwardItemMap();
@@ -540,7 +541,7 @@ async function exportAwardsToPng() {
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#fde68a";
       ctx.font = "800 18px 'Segoe UI', sans-serif";
-      const headText = `${aw.icon || "🏆"}  ${aw.title}`;
+      const headText = aw.title;
       ctx.fillText(headText.length > 42 ? headText.slice(0, 40) + "…" : headText, x + 18, y + 30);
 
       ctx.fillStyle = "rgba(250, 204, 21, 0.16)";
@@ -596,7 +597,7 @@ async function exportAwardsToPng() {
         ctx.font = "800 10.5px 'Segoe UI', sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("👑 KAZANAN", ix + 43, py + 12);
+        ctx.fillText("KAZANAN", ix + 43, py + 12);
 
         // Winner title
         ctx.textAlign = "left";
@@ -614,9 +615,9 @@ async function exportAwardsToPng() {
         ctx.fillStyle = "#94a3b8";
         ctx.font = "600 12.5px 'Segoe UI', sans-serif";
         const metricStr = winner.is_drama
-          ? `   ·   ${"🔥".repeat(Math.max(1, Math.min(5, winner.severity || 3)))} (${winner.severity}/5)`
-          : (winner.rating > 0 ? `   ·   ★ ${formatNumber(winner.rating)}/10` : "");
-        const metaLine = `${cat.icon} ${cat.singular}${metricStr}`;
+          ? `   ·   Siddet ${winner.severity || 3}/5`
+          : (winner.rating > 0 ? `   ·   ${formatNumber(winner.rating)}/10` : "");
+        const metaLine = `${cat.singular}${metricStr}`;
         ctx.fillText(metaLine, ix, py + 58);
 
         // Note (up to 2 lines)
@@ -669,12 +670,12 @@ async function exportAwardsToPng() {
     a.download = `${safeName || "yilin-odulleri"}.png`;
     a.href = canvas.toDataURL("image/png");
     a.click();
-    toast("Ödül afişi PNG olarak indirildi 📸", "success");
+    toast("Ödül afişi PNG olarak indirildi", "success");
   } catch (err) {
     toast("Afiş oluşturulamadı: " + err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "📸 Ödül Afişi (PNG)";
+    btn.textContent = "Ödül Afişi (PNG)";
   }
 }
 
@@ -744,7 +745,7 @@ export function bindAwardsEvents() {
         }
         renderAwardsGrid();
         scheduleAwardsSave();
-        toast("Yeni kazanan taçlandırıldı 👑", "success");
+        toast("Yeni kazanan taçlandırıldı", "success");
       }
       return;
     }

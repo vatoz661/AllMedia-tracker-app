@@ -22,11 +22,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from . import browsers, config, db, logger as app_logger, media_utils
+from . import browsers, config, db, logger as app_logger, media_utils, template_engine
 from .services import backup, calendar, cloud_backup, device_sync, dramas as dramas_svc, episodes, hltb as hltb_svc, hltb_sync, mal_sync, plugins, search, updater
 
 SERVER_REF: dict[str, Any] = {"httpd": None}
-ROUTER_REV: int = 252
+ROUTER_REV: int = 256
 SESSION_CSRF_TOKEN: str = secrets.token_urlsafe(24)
 _ALLOWED_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
@@ -499,18 +499,24 @@ class AppHandler(BaseHTTPRequestHandler):
             elif path == "/api/gifs":
                 self.handle_create_gif(self.read_json_body())
             elif path == "/api/dramas":
-                self.send_json({"drama": dramas_svc.create_drama(self.read_json_body())}, status=201)
+                created_drama = dramas_svc.create_drama(self.read_json_body())
+                plugins.emit_hook("drama_updated", "created", created_drama)
+                self.send_json({"drama": created_drama}, status=201)
             elif path.startswith("/api/dramas/") and path.endswith("/events"):
                 raw_id = path.removeprefix("/api/dramas/").removesuffix("/events").strip("/")
                 if not raw_id.isdigit():
                     raise ValueError("Geçersiz drama kimliği.")
-                self.send_json({"event": dramas_svc.create_drama_event(int(raw_id), self.read_json_body())}, status=201)
+                created_ev = dramas_svc.create_drama_event(int(raw_id), self.read_json_body())
+                plugins.emit_hook("drama_updated", "event_created", created_ev)
+                self.send_json({"event": created_ev}, status=201)
             elif path == "/api/gifs/upload":
                 self.handle_upload_gif(self.read_json_body())
             elif path == "/api/gifs/cache":
                 self.handle_cache_gif(self.read_json_body())
             elif path == "/api/calendar/events":
-                self.send_json({"event": calendar.create_calendar_event(self.read_json_body())}, status=201)
+                created_cal = calendar.create_calendar_event(self.read_json_body())
+                plugins.emit_hook("calendar_updated", "created", created_cal)
+                self.send_json({"event": created_cal}, status=201)
             elif path.startswith("/api/calendar/events/") and path.endswith("/promote"):
                 raw_id = path.removeprefix("/api/calendar/events/").removesuffix("/promote").strip("/")
                 if not raw_id.isdigit():
@@ -690,39 +696,39 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.send_json(device_sync.test_peer_connection(str(body.get("peer_url") or ""), str(body.get("pin") or "")))
             elif path == "/api/sync/device/run":
                 body = self.read_json_body()
-                self.send_json(
-                    device_sync.sync_with_peer(
-                        str(body.get("peer_url") or ""),
-                        str(body.get("pin") or ""),
-                        direction=str(body.get("direction") or "two_way"),
-                        strategy=str(body.get("strategy") or "smart_merge"),
-                        sync_media=bool(body.get("sync_media", True)),
-                    )
+                sync_res = device_sync.sync_with_peer(
+                    str(body.get("peer_url") or ""),
+                    str(body.get("pin") or ""),
+                    direction=str(body.get("direction") or "two_way"),
+                    strategy=str(body.get("strategy") or "smart_merge"),
+                    sync_media=bool(body.get("sync_media", True)),
                 )
+                plugins.emit_hook("sync_completed", "device_lan_sync", sync_res)
+                self.send_json(sync_res)
             elif path == "/api/sync/hltb/pull":
                 body = self.read_json_body()
-                self.send_json(
-                    hltb_sync.sync_from_hltb_username(
-                        username=str(body.get("username") or ""),
-                        conflict_mode=str(body.get("conflict_mode") or ""),
-                    )
+                sync_res = hltb_sync.sync_from_hltb_username(
+                    username=str(body.get("username") or ""),
+                    conflict_mode=str(body.get("conflict_mode") or ""),
                 )
+                plugins.emit_hook("sync_completed", "hltb_pull", sync_res)
+                self.send_json(sync_res)
             elif path == "/api/sync/hltb/import-csv":
                 body = self.read_json_body()
-                self.send_json(
-                    hltb_sync.sync_from_hltb_csv(
-                        str(body.get("csv_text") or ""),
-                        conflict_mode=str(body.get("conflict_mode") or ""),
-                    )
+                sync_res = hltb_sync.sync_from_hltb_csv(
+                    str(body.get("csv_text") or ""),
+                    conflict_mode=str(body.get("conflict_mode") or ""),
                 )
+                plugins.emit_hook("sync_completed", "hltb_csv", sync_res)
+                self.send_json(sync_res)
             elif path == "/api/sync/hltb/import-json":
                 body = self.read_json_body()
-                self.send_json(
-                    hltb_sync.sync_from_hltb_json(
-                        body.get("json_data") if body.get("json_data") is not None else str(body.get("json_text") or ""),
-                        conflict_mode=str(body.get("conflict_mode") or ""),
-                    )
+                sync_res = hltb_sync.sync_from_hltb_json(
+                    body.get("json_data") if body.get("json_data") is not None else str(body.get("json_text") or ""),
+                    conflict_mode=str(body.get("conflict_mode") or ""),
                 )
+                plugins.emit_hook("sync_completed", "hltb_json", sync_res)
+                self.send_json(sync_res)
             elif path == "/api/sync/hltb/fill-benchmarks":
                 body = self.read_json_body()
                 try:
@@ -862,13 +868,19 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.handle_update_gif(self._parse_id(path, "/api/gifs/"), self.read_json_body(), partial=False)
             elif path.startswith("/api/dramas/"):
                 did = self._parse_id(path, "/api/dramas/")
-                self.send_json({"drama": dramas_svc.update_drama(did, self.read_json_body())})
+                upd_drama = dramas_svc.update_drama(did, self.read_json_body())
+                plugins.emit_hook("drama_updated", "updated", upd_drama)
+                self.send_json({"drama": upd_drama})
             elif path.startswith("/api/drama-events/"):
                 ev_id = self._parse_id(path, "/api/drama-events/")
-                self.send_json({"event": dramas_svc.update_drama_event(ev_id, self.read_json_body())})
+                upd_ev = dramas_svc.update_drama_event(ev_id, self.read_json_body())
+                plugins.emit_hook("drama_updated", "event_updated", upd_ev)
+                self.send_json({"event": upd_ev})
             elif path.startswith("/api/calendar/events/"):
                 eid = self._parse_id(path, "/api/calendar/events/")
-                self.send_json({"event": calendar.update_calendar_event(eid, self.read_json_body())})
+                upd_cal = calendar.update_calendar_event(eid, self.read_json_body())
+                plugins.emit_hook("calendar_updated", "updated", upd_cal)
+                self.send_json({"event": upd_cal})
             elif path == "/api/plugins/security":
                 body = self.read_json_body()
                 self.send_json(plugins.set_plugins_safe_mode(bool(body.get("safe_mode", False))))
@@ -896,10 +908,14 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.handle_update_gif(self._parse_id(path, "/api/gifs/"), self.read_json_body(), partial=True)
             elif path.startswith("/api/dramas/"):
                 did = self._parse_id(path, "/api/dramas/")
-                self.send_json({"drama": dramas_svc.update_drama(did, self.read_json_body())})
+                upd_drama = dramas_svc.update_drama(did, self.read_json_body())
+                plugins.emit_hook("drama_updated", "updated", upd_drama)
+                self.send_json({"drama": upd_drama})
             elif path.startswith("/api/drama-events/"):
                 ev_id = self._parse_id(path, "/api/drama-events/")
-                self.send_json({"event": dramas_svc.update_drama_event(ev_id, self.read_json_body())})
+                upd_ev = dramas_svc.update_drama_event(ev_id, self.read_json_body())
+                plugins.emit_hook("drama_updated", "event_updated", upd_ev)
+                self.send_json({"event": upd_ev})
             else:
                 self.send_json({"error": "Uç nokta bulunamadı."}, status=404)
         except ValueError as exc:
@@ -926,14 +942,17 @@ class AppHandler(BaseHTTPRequestHandler):
             elif path.startswith("/api/dramas/"):
                 did = self._parse_id(path, "/api/dramas/")
                 dramas_svc.delete_drama(did)
+                plugins.emit_hook("drama_updated", "deleted", {"id": did})
                 self.send_json({"ok": True, "deleted_id": did})
             elif path.startswith("/api/drama-events/"):
                 ev_id = self._parse_id(path, "/api/drama-events/")
                 dramas_svc.delete_drama_event(ev_id)
+                plugins.emit_hook("drama_updated", "event_deleted", {"id": ev_id})
                 self.send_json({"ok": True, "deleted_id": ev_id})
             elif path.startswith("/api/calendar/events/"):
                 eid = self._parse_id(path, "/api/calendar/events/")
                 calendar.delete_calendar_event(eid)
+                plugins.emit_hook("calendar_updated", "deleted", {"id": eid})
                 self.send_json({"ok": True, "deleted_id": eid})
             elif path == "/api/tierlist":
                 list_key = (qs.get("key", [""])[0] or "").strip()
@@ -1015,7 +1034,8 @@ class AppHandler(BaseHTTPRequestHandler):
         self.send_json({"entry": db.row_to_dict(row)})
 
     def handle_create_entry(self, body: dict[str, Any]) -> None:
-        clean = db.sanitize_entry_payload(body, partial=False)
+        hooked_body = plugins.apply_entry_before_save_hook(body if isinstance(body, dict) else {}, is_create=True)
+        clean = db.sanitize_entry_payload(hooked_body, partial=False)
         ts = db.now_iso()
         with db.DB_LOCK:
             conn = db.get_db()
@@ -1052,7 +1072,8 @@ class AppHandler(BaseHTTPRequestHandler):
         self.send_json({"entry": entry_dict}, status=201)
 
     def handle_update_entry(self, entry_id: int, body: dict[str, Any], partial: bool) -> None:
-        clean = db.sanitize_entry_payload(body, partial=partial)
+        hooked_body = plugins.apply_entry_before_save_hook(body if isinstance(body, dict) else {}, is_create=False)
+        clean = db.sanitize_entry_payload(hooked_body, partial=partial)
         if not clean:
             raise ValueError("Güncellenecek alan yok.")
         clean["updated_at"] = db.now_iso()
@@ -1476,6 +1497,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 payload = episodes.build_episodes_payload(conn, entry_id)
             finally:
                 conn.close()
+        plugins.emit_hook("episode_updated", entry_id, {"action": "upsert", "summary": payload.get("summary")})
         self.send_json({"ok": True, **payload})
 
     def handle_bulk_episodes(self, entry_id: int, body: dict[str, Any]) -> None:
@@ -1520,6 +1542,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 payload = episodes.build_episodes_payload(conn, entry_id)
             finally:
                 conn.close()
+        plugins.emit_hook("episode_updated", entry_id, {"action": "bulk", "added": added, "summary": payload.get("summary")})
         self.send_json({"ok": True, "added": added, **payload})
 
     def handle_mark_episodes_up_to(self, entry_id: int, body: dict[str, Any]) -> None:
@@ -1545,6 +1568,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 payload = episodes.build_episodes_payload(conn, entry_id)
             finally:
                 conn.close()
+        plugins.emit_hook("episode_updated", entry_id, {"action": "mark_up_to", "season": season, "episode_number": ep_num})
         self.send_json({"ok": True, **payload})
 
     def handle_fetch_online_episodes(self, entry_id: int, body: dict[str, Any] | None = None) -> None:
@@ -1720,6 +1744,15 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_bytes(
                 raw,
                 "application/json; charset=utf-8",
+                status=200,
+                extra_headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+            )
+            return
+        if sub == "export-zip":
+            fname, raw = plugins.export_plugin_zip(pid)
+            self.send_bytes(
+                raw,
+                "application/zip",
                 status=200,
                 extra_headers={"Content-Disposition": f'attachment; filename="{fname}"'},
             )
@@ -2003,18 +2036,26 @@ class AppHandler(BaseHTTPRequestHandler):
         if not target.is_relative_to(config.STATIC_DIR.resolve()) or not target.is_file():
             raise FileNotFoundError()
         ctype, _ = mimetypes.guess_type(str(target))
-        raw_bytes = target.read_bytes()
-        if target.suffix == ".js":
-            ctype = "application/javascript; charset=utf-8"
-        elif target.suffix == ".css":
-            ctype = "text/css; charset=utf-8"
-        elif target.suffix == ".html":
+        cache_age = 0
+        if target.suffix == ".html":
             ctype = "text/html; charset=utf-8"
-            html_txt = raw_bytes.decode("utf-8")
+            html_txt = template_engine.render_html_file(target)
             meta_tag = f'<meta name="medya-csrf" content="{SESSION_CSRF_TOKEN}" />'
             if "</head>" in html_txt and 'name="medya-csrf"' not in html_txt:
                 html_txt = html_txt.replace("</head>", f"  {meta_tag}\n</head>", 1)
-                raw_bytes = html_txt.encode("utf-8")
-        elif target.suffix == ".svg":
-            ctype = "image/svg+xml"
-        self.send_bytes(raw_bytes, ctype or "application/octet-stream")
+            raw_bytes = html_txt.encode("utf-8")
+        else:
+            raw_bytes = target.read_bytes()
+            if target.suffix == ".js":
+                ctype = "application/javascript; charset=utf-8"
+            elif target.suffix == ".css":
+                ctype = "text/css; charset=utf-8"
+            elif target.suffix == ".svg":
+                ctype = "image/svg+xml"
+            elif target.suffix == ".woff2":
+                ctype = "font/woff2"
+                cache_age = 604800
+            elif target.suffix == ".woff":
+                ctype = "font/woff"
+                cache_age = 604800
+        self.send_bytes(raw_bytes, ctype or "application/octet-stream", cache_max_age=cache_age)

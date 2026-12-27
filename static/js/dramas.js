@@ -13,33 +13,34 @@ import {
   drawRoundedRect, toast, api, openExternalUrlRaw, renderTimestampNotesHtml,
   parseTagsList, actions,
 } from "./core.js";
+import { EmptyState } from "./ui.js";
 
 const DRAMA_STATUSES = {
-  ongoing:   { label: "Devam Ediyor", icon: "🔥", color: "#f97316" },
-  cooled:    { label: "Duruldu",      icon: "🧊", color: "#38bdf8" },
-  resolved:  { label: "Sonuçlandı",   icon: "⚖️", color: "#10b981" },
-  forgotten: { label: "Unutuldu",     icon: "💨", color: "#94a3b8" },
+  ongoing:   { label: "Devam Ediyor", icon: "<i>local_fire_department</i>", color: "#f97316" },
+  cooled:    { label: "Duruldu",      icon: "<i>ac_unit</i>",               color: "#38bdf8" },
+  resolved:  { label: "Sonuçlandı",   icon: "<i>balance</i>",               color: "#10b981" },
+  forgotten: { label: "Unutuldu",     icon: "<i>air</i>",                   color: "#94a3b8" },
 };
 
 const DRAMA_PLATFORMS = {
-  youtube: { label: "YouTube",       icon: "▶️", color: "#ef4444" },
-  twitch:  { label: "Twitch / Kick", icon: "🟣", color: "#a855f7" },
-  gaming:  { label: "Oyun Sektörü",  icon: "🎮", color: "#38bdf8" },
-  anime:   { label: "Anime / Manga", icon: "🌸", color: "#ec4899" },
-  twitter: { label: "X / Sosyal",    icon: "💬", color: "#60a5fa" },
-  tech:    { label: "Teknoloji",     icon: "💻", color: "#14b8a6" },
-  music:   { label: "Müzik / Sanat", icon: "🎵", color: "#f59e0b" },
-  general: { label: "Genel",         icon: "🌐", color: "#94a3b8" },
+  youtube: { label: "YouTube",       icon: "<i>smart_display</i>",     color: "#ef4444" },
+  twitch:  { label: "Twitch / Kick", icon: "<i>live_tv</i>",           color: "#a855f7" },
+  gaming:  { label: "Oyun Sektörü",  icon: "<i>stadia_controller</i>", color: "#38bdf8" },
+  anime:   { label: "Anime / Manga", icon: "<i>auto_awesome</i>",      color: "#ec4899" },
+  twitter: { label: "X / Sosyal",    icon: "<i>forum</i>",             color: "#60a5fa" },
+  tech:    { label: "Teknoloji",     icon: "<i>computer</i>",          color: "#14b8a6" },
+  music:   { label: "Müzik / Sanat", icon: "<i>music_note</i>",        color: "#f59e0b" },
+  general: { label: "Genel",         icon: "<i>public</i>",            color: "#94a3b8" },
 };
 
 const DRAMA_STAGES = [
-  { id: "origin",        label: "Çıkış Noktası",        short: "Çıkış",      icon: "🔥", color: "#f97316", hint: "Olay ilk nerede, kimden, nasıl patladı?", inBar: true },
-  { id: "criticism",     label: "İlk Eleştiri Dalgası", short: "Eleştiri",   icon: "💬", color: "#f43f5e", hint: "İlk tepkiler, linç/yorum dalgası, topluluk tepkisi", inBar: true },
-  { id: "news",          label: "Haber Dalgası",        short: "Haber",      icon: "📰", color: "#eab308", hint: "Olayın büyümesi, haber siteleri veya kanallara düşmesi", inBar: true },
-  { id: "response",      label: "Eleştirilere Cevap",   short: "Cevap",      icon: "🎙️", color: "#a855f7", hint: "Yalanlama, savunma, açıklama veya özür videosu", inBar: true },
-  { id: "status_update", label: "Son Durum",            short: "Son Durum",  icon: "⏳", color: "#38bdf8", hint: "Olay sürerken gelinen güncel tablo", inBar: true },
-  { id: "conclusion",    label: "Sonuç",                short: "Sonuç",      icon: "⚖️", color: "#10b981", hint: "Tüm olay nasıl kapandı? (Dava, geri adım, unutulma vb.)", inBar: true },
-  { id: "side_dev",      label: "Ek Gelişme",           short: "Ek Gelişme", icon: "📌", color: "#94a3b8", hint: "Araya giren yan olaylar", inBar: false },
+  { id: "origin",        label: "Çıkış Noktası",        short: "Çıkış",      icon: "<i>local_fire_department</i>", color: "#f97316", hint: "Olay ilk nerede, kimden, nasıl patladı?", inBar: true },
+  { id: "criticism",     label: "İlk Eleştiri Dalgası", short: "Eleştiri",   icon: "<i>forum</i>",                 color: "#f43f5e", hint: "İlk tepkiler, linç/yorum dalgası, topluluk tepkisi", inBar: true },
+  { id: "news",          label: "Haber Dalgası",        short: "Haber",      icon: "<i>newspaper</i>",             color: "#eab308", hint: "Olayın büyümesi, haber siteleri veya kanallara düşmesi", inBar: true },
+  { id: "response",      label: "Eleştirilere Cevap",   short: "Cevap",      icon: "<i>mic</i>",                   color: "#a855f7", hint: "Yalanlama, savunma, açıklama veya özür videosu", inBar: true },
+  { id: "status_update", label: "Son Durum",            short: "Son Durum",  icon: "<i>hourglass_top</i>",         color: "#38bdf8", hint: "Olay sürerken gelinen güncel tablo", inBar: true },
+  { id: "conclusion",    label: "Sonuç",                short: "Sonuç",      icon: "<i>balance</i>",               color: "#10b981", hint: "Tüm olay nasıl kapandı? (Dava, geri adım, unutulma vb.)", inBar: true },
+  { id: "side_dev",      label: "Ek Gelişme",           short: "Ek Gelişme", icon: "<i>push_pin</i>",              color: "#94a3b8", hint: "Araya giren yan olaylar", inBar: false },
 ];
 
 const STAGE_MAP = Object.fromEntries(DRAMA_STAGES.map((s) => [s.id, s]));
@@ -68,7 +69,7 @@ function severityFlamesHtml(sev) {
   const n = Math.max(1, Math.min(5, Number(sev) || 3));
   let html = `<span class="drama-flames" title="Şiddet: ${n}/5 — ${esc(SEVERITY_LABELS[n] || "")}">`;
   for (let i = 1; i <= 5; i++) {
-    html += `<span class="flame ${i <= n ? "lit" : "dim"}">🔥</span>`;
+    html += `<span class="flame ${i <= n ? "lit" : "dim"}"><i>local_fire_department</i></span>`;
   }
   html += `</span>`;
   return html;
@@ -162,15 +163,13 @@ export function renderDramasView() {
   const grid = $("#dramaGrid");
 
   if (!list.length) {
-    grid.innerHTML = `
-      <div class="empty-state" style="border-color:rgba(249,115,22,0.3)">
-        <div class="empty-icon">🔥</div>
-        <h3>${state.dramas.length ? "Filtrelere uyan drama dosyası yok" : "Henüz drama / skandal dosyası oluşturmadın"}</h3>
-        <p>YouTube tartışmaları, oyun sektörü skandalları, özür videoları ve gündem olaylarını 6 aşamalı zaman çizelgesiyle arşivle!</p>
-        <div class="empty-actions">
-          <button type="button" class="btn-primary" id="dramaEmptyAdd">+ İlk Drama Dosyasını Aç</button>
-        </div>
-      </div>`;
+    grid.innerHTML = EmptyState({
+      iconName: "local_fire_department",
+      style: "border-color:rgba(249,115,22,0.3)",
+      title: state.dramas.length ? "Filtrelere uyan drama dosyası yok" : "Henüz drama / skandal dosyası oluşturmadın",
+      subtitle: "YouTube tartışmaları, oyun sektörü skandalları, özür videoları ve gündem olaylarını 6 aşamalı zaman çizelgesiyle arşivle!",
+      actionHtml: `<button type="button" class="btn-primary" id="dramaEmptyAdd"><i>add</i> İlk Drama Dosyasını Aç</button>`,
+    });
     $("#dramaEmptyAdd")?.addEventListener("click", () => openDramaModal());
     return;
   }
@@ -207,15 +206,15 @@ export function renderDramasView() {
           </div>
           <div class="drama-card-meta-row">
             ${severityFlamesHtml(d.severity)}
-            <span class="drama-ev-count">📌 ${d.event_count || 0} gelişme</span>
-            ${d.start_date ? `<span class="drama-date-chip">📅 ${formatDateTR(d.start_date)}</span>` : ""}
+            <span class="drama-ev-count"><i>push_pin</i> ${d.event_count || 0} gelişme</span>
+            ${d.start_date ? `<span class="drama-date-chip"><i>calendar_month</i> ${formatDateTR(d.start_date)}</span>` : ""}
           </div>
-          ${parties.length ? `<div class="drama-parties-row">${parties.slice(0, 4).map((p) => `<span class="drama-party-chip">👤 ${esc(p)}</span>`).join("")}${parties.length > 4 ? `<span class="drama-party-chip">+${parties.length - 4}</span>` : ""}</div>` : ""}
+          ${parties.length ? `<div class="drama-parties-row">${parties.slice(0, 4).map((p) => `<span class="drama-party-chip"><i>person</i> ${esc(p)}</span>`).join("")}${parties.length > 4 ? `<span class="drama-party-chip">+${parties.length - 4}</span>` : ""}</div>` : ""}
           ${d.summary ? `<p class="drama-card-summary">${esc(d.summary)}</p>` : ""}
-          ${d.latest_conclusion ? `<div class="drama-card-conclusion"><span>⚖️</span><span><strong>Sonuç:</strong> ${esc(d.latest_conclusion.title)}</span></div>` : ""}
+          ${d.latest_conclusion ? `<div class="drama-card-conclusion"><span><i>balance</i></span><span><strong>Sonuç:</strong> ${esc(d.latest_conclusion.title)}</span></div>` : ""}
           <div class="drama-card-footer">
             <div class="drama-mini-stages-strip" title="6 Aşamalı İlerleme">${stageDots}</div>
-            <button type="button" class="btn-ghost btn-xs" data-drama-edit="${d.id}" title="Dosyayı Düzenle">✏️</button>
+            <button type="button" class="btn-ghost btn-xs" data-drama-edit="${d.id}" title="Dosyayı Düzenle"><i>edit</i></button>
           </div>
         </div>
       </article>`;
@@ -253,7 +252,7 @@ function renderEventSourcesHtml(sources) {
     <div class="drama-ev-sources">
       ${sources.map((s) => {
         const lbl = s.label || shortDomain(s.url);
-        const icon = isYoutubeUrl(s.url) ? "▶️" : "🔗";
+        const icon = isYoutubeUrl(s.url) ? "<i>play_arrow</i>" : "<i>link</i>";
         return `<button type="button" class="drama-source-btn" data-drama-open-url="${esc(s.url)}" title="${esc(s.url)}">${icon} ${esc(lbl)} · Kaynağa Git ↗</button>`;
       }).join("")}
     </div>`;
@@ -286,11 +285,11 @@ function renderRelatedEntryHtml(rel) {
         <div class="drama-linked-title">${esc(rel.title)}</div>
         <div class="drama-linked-sub">
           ${rel.platform_meta ? `<span>${esc(rel.platform_meta)}</span>` : ""}
-          ${rel.rating > 0 ? `<span style="color:#fde047;font-weight:700">★ ${formatNumber(rel.rating)}</span>` : ""}
+          ${rel.rating > 0 ? `<span style="color:#fde047;font-weight:700"><i class="ic-xs ic-fill">star</i> ${formatNumber(rel.rating)}</span>` : ""}
         </div>
       </div>
       <div class="drama-linked-actions">
-        ${rel.source_url ? `<button type="button" class="btn-secondary btn-xs" data-drama-open-url="${esc(rel.source_url)}" title="Kaynağı Aç">▶ İzle ↗</button>` : ""}
+        ${rel.source_url ? `<button type="button" class="btn-secondary btn-xs" data-drama-open-url="${esc(rel.source_url)}" title="Kaynağı Aç"><i>play_arrow</i> İzle ↗</button>` : ""}
         <span class="drama-linked-arrow">Aç →</span>
       </div>
     </div>`;
@@ -315,10 +314,10 @@ function renderDramaDetailView() {
       <button type="button" class="btn-secondary btn-sm" id="btnDramaBack">← Tüm Drama Dosyaları</button>
       <div class="drama-detail-top-actions">
         <button type="button" class="btn-primary btn-sm" id="btnDramaAddEventTop">+ Gelişme Ekle</button>
-        <button type="button" class="btn-secondary btn-sm" id="btnDramaEditCurrent">✏️ Düzenle</button>
-        <button type="button" class="btn-secondary btn-sm" id="btnDramaExportMd" title="Zaman çizelgesini Markdown (.md) olarak indir">📝 Markdown</button>
-        <button type="button" class="btn-secondary btn-sm" id="btnDramaExportPng" title="Özet kartı (PNG) olarak indir">🖼️ PNG Kartı</button>
-        <button type="button" class="btn-danger-outline btn-sm" id="btnDramaDeleteCurrent" title="Dosyayı sil">🗑️</button>
+        <button type="button" class="btn-secondary btn-sm" id="btnDramaEditCurrent"><i>edit</i> Düzenle</button>
+        <button type="button" class="btn-secondary btn-sm" id="btnDramaExportMd" title="Zaman çizelgesini Markdown (.md) olarak indir"><i>edit_note</i> Markdown</button>
+        <button type="button" class="btn-secondary btn-sm" id="btnDramaExportPng" title="Özet kartı (PNG) olarak indir"><i>image</i> PNG Kartı</button>
+        <button type="button" class="btn-danger-outline btn-sm" id="btnDramaDeleteCurrent" title="Dosyayı sil"><i>delete</i></button>
       </div>
     </div>
 
@@ -337,15 +336,15 @@ function renderDramaDetailView() {
           <span class="drama-plat-pill" style="--pl:${pl.color}">${pl.icon} ${esc(pl.label)}</span>
           ${severityFlamesHtml(d.severity)}
           <span class="drama-sev-text">${esc(SEVERITY_LABELS[d.severity] || "")}</span>
-          <button type="button" class="btn-ghost btn-xs ${d.favorite ? "is-fav-text" : ""}" id="btnDramaToggleFavDetail">${d.favorite ? "★ Favori" : "☆ Favorile"}</button>
+          <button type="button" class="btn-ghost btn-xs ${d.favorite ? "is-fav-text" : ""}" id="btnDramaToggleFavDetail">${d.favorite ? '<i class="ic-sm ic-fill">star</i> Favori' : '<i class="ic-sm">star</i> Favorile'}</button>
         </div>
         <h2 class="drama-hero-title">${esc(d.title)}</h2>
         <div class="drama-hero-dates">
-          ${d.start_date ? `<span>📅 Başlangıç: <strong>${formatDateTR(d.start_date)}</strong></span>` : ""}
-          ${d.end_date ? `<span>⚖️ Kapanış: <strong>${formatDateTR(d.end_date)}</strong></span>` : ""}
-          <span>📌 Toplam <strong>${events.length}</strong> gelişme</span>
+          ${d.start_date ? `<span><i>calendar_month</i> Başlangıç: <strong>${formatDateTR(d.start_date)}</strong></span>` : ""}
+          ${d.end_date ? `<span><i>balance</i> Kapanış: <strong>${formatDateTR(d.end_date)}</strong></span>` : ""}
+          <span><i>push_pin</i> Toplam <strong>${events.length}</strong> gelişme</span>
         </div>
-        ${parties.length ? `<div class="drama-parties-row">${parties.map((p) => `<span class="drama-party-chip">👤 ${esc(p)}</span>`).join("")}</div>` : ""}
+        ${parties.length ? `<div class="drama-parties-row">${parties.map((p) => `<span class="drama-party-chip"><i>person</i> ${esc(p)}</span>`).join("")}</div>` : ""}
         ${d.summary ? `<p class="drama-hero-summary">${esc(d.summary)}</p>` : ""}
         ${tags.length ? `<div class="yt-tags-row">${tags.map((t) => `<span class="mini-tag">#${esc(t)}</span>`).join("")}</div>` : ""}
       </div>
@@ -356,10 +355,10 @@ function renderDramaDetailView() {
     <div class="panel drama-progress-panel">
       <div class="drama-progress-head">
         <div>
-          <h3>📍 Olay Aşamaları İlerleme Şeridi</h3>
+          <h3><i>location_on</i> Olay Aşamaları İlerleme Şeridi</h3>
           <p class="panel-sub">Kayıt bulunan aşamalar renkli yanar — herhangi bir aşamaya tıklayarak o aşamaya doğrudan yeni gelişme ekleyebilirsin.</p>
         </div>
-        <button type="button" class="btn-secondary btn-xs" data-quick-stage="side_dev" title="Araya giren yan olay ekle">+ 📌 Ek Gelişme (${sc.side_dev || 0})</button>
+        <button type="button" class="btn-secondary btn-xs" data-quick-stage="side_dev" title="Araya giren yan olay ekle">+ <i>push_pin</i> Ek Gelişme (${sc.side_dev || 0})</button>
       </div>
       <div class="drama-stepper">
         ${coreStages.map((s, idx) => {
@@ -381,12 +380,12 @@ function renderDramaDetailView() {
     <div class="drama-conclusion-highlight">
       <div class="drama-conc-head">
         <div class="drama-conc-title-wrap">
-          <span class="drama-conc-badge">⚖️ Olay Nasıl Sonuçlandı?</span>
+          <span class="drama-conc-badge"><i>balance</i> Olay Nasıl Sonuçlandı?</span>
           <h3>${esc(conc.title)}</h3>
         </div>
         <div class="drama-conc-right">
-          ${conc.event_date ? `<span class="drama-date-chip">📅 ${formatDateTR(conc.event_date)}</span>` : ""}
-          <button type="button" class="btn-ghost btn-xs" data-edit-drama-ev="${conc.id}" title="Sonucu Düzenle">✏️ Düzenle</button>
+          ${conc.event_date ? `<span class="drama-date-chip"><i>calendar_month</i> ${formatDateTR(conc.event_date)}</span>` : ""}
+          <button type="button" class="btn-ghost btn-xs" data-edit-drama-ev="${conc.id}" title="Sonucu Düzenle"><i>edit</i> Düzenle</button>
         </div>
       </div>
       ${conc.description ? `<div class="drama-conc-desc">${renderDramaDescription(conc)}</div>` : ""}
@@ -398,7 +397,7 @@ function renderDramaDetailView() {
   // 4. Filter Bar + Vertical Chronological Timeline
   const stageFilterPills = `
     <div class="drama-timeline-toolbar">
-      <h3>🕒 Zaman Çizelgesi</h3>
+      <h3><i>schedule</i> Zaman Çizelgesi</h3>
       <div class="drama-stage-filters">
         <button type="button" class="pill ${state.dramaStageFilter === "all" ? "active" : ""}" data-stage-filter="all">Tümü (${events.length})</button>
         ${DRAMA_STAGES.map((s) => {
@@ -427,11 +426,11 @@ function renderDramaDetailView() {
               <div class="drama-tl-card-head">
                 <div class="drama-tl-head-left">
                   <span class="drama-stage-tag" style="--sc:${sm.color}">${sm.icon} ${esc(sm.label)}</span>
-                  ${ev.event_date ? `<span class="drama-tl-date">📅 ${formatDateTR(ev.event_date)}</span>` : ""}
+                  ${ev.event_date ? `<span class="drama-tl-date"><i>calendar_month</i> ${formatDateTR(ev.event_date)}</span>` : ""}
                 </div>
                 <div class="drama-tl-actions">
-                  <button type="button" class="btn-ghost btn-xs" data-edit-drama-ev="${ev.id}" title="Düzenle">✏️</button>
-                  <button type="button" class="btn-ghost btn-xs" data-del-drama-ev="${ev.id}" title="Sil">🗑️</button>
+                  <button type="button" class="btn-ghost btn-xs" data-edit-drama-ev="${ev.id}" title="Düzenle"><i>edit</i></button>
+                  <button type="button" class="btn-ghost btn-xs" data-del-drama-ev="${ev.id}" title="Sil"><i>delete</i></button>
                 </div>
               </div>
               <h4 class="drama-tl-title">${esc(ev.title)}</h4>
@@ -444,11 +443,11 @@ function renderDramaDetailView() {
       }).join("")}
     </div>` : `
     <div class="empty-state" style="padding:36px 20px">
-      <div class="empty-icon">🕒</div>
+      <div class="empty-icon"><i>schedule</i></div>
       <h3>${events.length ? "Bu aşamada kayıt yok" : "Zaman çizelgesi henüz boş"}</h3>
-      <p>Yukarıdaki 6 aşamalı ilerleme şeridinden bir aşamaya tıklayarak ilk olayı (ör. 🔥 Çıkış Noktası) ekleyebilirsin!</p>
+      <p>Yukarıdaki 6 aşamalı ilerleme şeridinden bir aşamaya tıklayarak ilk olayı (ör. <i>local_fire_department</i> Çıkış Noktası) ekleyebilirsin!</p>
       <div class="empty-actions">
-        <button type="button" class="btn-primary btn-sm" data-quick-stage="origin">+ 🔥 Çıkış Noktası Ekle</button>
+        <button type="button" class="btn-primary btn-sm" data-quick-stage="origin">+ <i>local_fire_department</i> Çıkış Noktası Ekle</button>
       </div>
     </div>`;
 
@@ -498,7 +497,7 @@ export function openDramaModal(drama = null) {
   state.editingDramaId = drama ? drama.id : null;
   $("#dramaForm").reset();
   if (drama) {
-    $("#dramaModalTitle").textContent = "✏️ Drama Dosyasını Düzenle";
+    $("#dramaModalTitle").textContent = "Drama Dosyasını Düzenle";
     $("#dramaId").value = drama.id;
     $("#dramaTitle").value = drama.title || "";
     $("#dramaPlatform").value = drama.platform || "youtube";
@@ -514,7 +513,7 @@ export function openDramaModal(drama = null) {
     updateDramaCoverPreview(drama.cover_url || "");
     $("#btnDeleteDramaModal").style.display = "inline-flex";
   } else {
-    $("#dramaModalTitle").textContent = "🔥 Yeni Drama / Skandal Dosyası";
+    $("#dramaModalTitle").textContent = "Yeni Drama / Skandal Dosyası";
     $("#dramaId").value = "";
     $("#dramaPlatform").value = "youtube";
     $("#dramaStatus").value = "ongoing";
@@ -548,7 +547,7 @@ export async function uploadDramaCoverFile(file) {
       });
       $("#dramaCoverUrl").value = res.cover_url;
       updateDramaCoverPreview(res.cover_url);
-      toast("Kapak görseli yüklendi 🖼️", "success");
+      toast("Kapak görseli yüklendi", "success");
     } catch (err) {
       toast("Görsel yüklenemedi: " + err.message, "error");
     }
@@ -564,7 +563,7 @@ async function resolveYoutubeForDramaModal() {
   }
   const btn = $("#btnDramaYtFetch");
   btn.disabled = true;
-  btn.textContent = "⏳ Çekiliyor...";
+  btn.textContent = "Çekiliyor...";
   try {
     const res = await api("/api/youtube/resolve", {
       method: "POST",
@@ -576,12 +575,12 @@ async function resolveYoutubeForDramaModal() {
       $("#dramaCoverUrl").value = res.cover_url;
       updateDramaCoverPreview(res.cover_url);
     }
-    toast("YouTube kapağı ve başlığı çekildi ▶️", "success");
+    toast("YouTube kapağı ve başlığı çekildi", "success");
   } catch (err) {
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "▶️ Çek";
+    btn.textContent = "Çek";
   }
 }
 
@@ -619,7 +618,7 @@ async function saveDramaForm(ev) {
         body: JSON.stringify(payload),
       });
       saved = res.drama;
-      toast(`"${payload.title}" dosyası açıldı 🔥`, "success");
+      toast(`"${payload.title}"dosyası açıldı`, "success");
     }
     closeDramaModal();
     await loadDramas();
@@ -641,7 +640,7 @@ function renderEventStageChips() {
     </button>`).join("");
   const cur = STAGE_MAP[draftEvent.stage] || STAGE_MAP.origin;
   const hintEl = $("#dramaEvStageHint");
-  if (hintEl) hintEl.textContent = `${cur.icon} ${cur.hint}`;
+  if (hintEl) hintEl.innerHTML = `${cur.icon} ${esc(cur.hint)}`;
 }
 
 function renderEventSourcesEditor() {
@@ -653,7 +652,7 @@ function renderEventSourcesEditor() {
   }
   wrap.innerHTML = draftEvent.sources.map((s, idx) => `
     <div class="drama-src-edit-row">
-      <span class="drama-src-edit-icon">${isYoutubeUrl(s.url) ? "▶️" : "🔗"}</span>
+      <span class="drama-src-edit-icon">${isYoutubeUrl(s.url) ? "<i>play_arrow</i>" : "<i>link</i>"}</span>
       <div class="drama-src-edit-info">
         <strong>${esc(s.label || shortDomain(s.url))}</strong>
         <small>${esc(s.url)}</small>
@@ -698,7 +697,7 @@ function populateRelatedEntrySelect(selectedId = null, query = "") {
     filtered.map((e) => {
       const cat = CATEGORIES[e.category] || CATEGORIES.game;
       const meta = e.platform_meta ? ` · ${e.platform_meta}` : "";
-      return `<option value="${e.id}">${cat.icon} ${esc(e.title)}${esc(meta)}</option>`;
+      return `<option value="${e.id}">[${esc(cat.singular)}] ${esc(e.title)}${esc(meta)}</option>`;
     }).join("");
   sel.value = selectedId ? String(selectedId) : "";
 }
@@ -709,7 +708,7 @@ export function openDramaEventModal(evObj = null, defaultStage = "origin") {
   $("#dramaEventForm").reset();
 
   if (evObj) {
-    $("#dramaEventModalTitle").textContent = "✏️ Gelişmeyi Düzenle";
+    $("#dramaEventModalTitle").textContent = "Gelişmeyi Düzenle";
     draftEvent.stage = evObj.stage || "origin";
     draftEvent.sources = Array.isArray(evObj.sources) ? evObj.sources.map((s) => ({ ...s })) : [];
     draftEvent.screenshots = Array.isArray(evObj.screenshots) ? evObj.screenshots.map((s) => ({ ...s })) : [];
@@ -720,7 +719,7 @@ export function openDramaEventModal(evObj = null, defaultStage = "origin") {
     populateRelatedEntrySelect(evObj.related_entry_id || null);
     $("#btnDeleteDramaEvModal").style.display = "inline-flex";
   } else {
-    $("#dramaEventModalTitle").textContent = "➕ Yeni Gelişme / Olay Adımı";
+    $("#dramaEventModalTitle").textContent = "Yeni Gelişme / Olay Adımı";
     draftEvent.stage = STAGE_MAP[defaultStage] ? defaultStage : "origin";
     draftEvent.sources = [];
     draftEvent.screenshots = [];
@@ -760,7 +759,7 @@ export async function uploadDramaEventScreenshotFile(file) {
       });
       draftEvent.screenshots.push({ url: res.cover_url, caption: "" });
       renderEventScreenshotsEditor();
-      toast("Ekran görüntüsü eklendi 📸", "success");
+      toast("Ekran görüntüsü eklendi", "success");
     } catch (err) {
       toast("Görsel yüklenemedi: " + err.message, "error");
     }
@@ -776,7 +775,7 @@ async function resolveYoutubeForEventModal() {
   }
   const btn = $("#btnDramaEvYtFetch");
   btn.disabled = true;
-  btn.textContent = "⏳ Çekiliyor...";
+  btn.textContent = "Çekiliyor...";
   try {
     const res = await api("/api/youtube/resolve", {
       method: "POST",
@@ -799,12 +798,12 @@ async function resolveYoutubeForEventModal() {
       renderEventScreenshotsEditor();
     }
     $("#dramaEvYtUrl").value = "";
-    toast("YouTube videosu başlık, kaynak ve kapak olarak eklendi ▶️", "success");
+    toast("YouTube videosu başlık, kaynak ve kapak olarak eklendi", "success");
   } catch (err) {
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "⚡ Bilgileri Çek";
+    btn.textContent = "Bilgileri Çek";
   }
 }
 
@@ -852,7 +851,7 @@ async function saveDramaEventForm(ev) {
         method: "POST",
         body: JSON.stringify(payload),
       });
-      toast("Gelişme zaman çizelgesine eklendi 🔥", "success");
+      toast("Gelişme zaman çizelgesine eklendi", "success");
     }
     closeDramaEventModal();
     await loadDramas();
@@ -903,7 +902,7 @@ async function exportActiveDramaMarkdown() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast("Markdown dosyası indirildi 📝", "success");
+    toast("Markdown dosyası indirildi", "success");
   } catch (err) {
     toast("Markdown dışa aktarılamadı: " + err.message, "error");
   }
@@ -942,7 +941,7 @@ async function exportActiveDramaPng() {
   const pl = DRAMA_PLATFORMS[d.platform] || DRAMA_PLATFORMS.general;
 
   const btn = $("#btnDramaExportPng");
-  if (btn) { btn.disabled = true; btn.textContent = "⏳ Hazırlanıyor..."; }
+  if (btn) { btn.disabled = true; btn.textContent = "Hazırlanıyor..."; }
 
   try {
     const coverImg = d.cover_url ? await loadImageForCanvas(resolveCoverSrc(d.cover_url)) : null;
@@ -1001,10 +1000,10 @@ async function exportActiveDramaPng() {
       ctx.fillStyle = cg;
       ctx.fillRect(covX, covY, covW, covH);
       ctx.fillStyle = "#fff";
-      ctx.font = "700 44px 'Segoe UI Emoji', sans-serif";
+      ctx.font = "700 22px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(pl.icon, covX + covW / 2, covY + covH / 2);
+      ctx.fillText(pl.label.slice(0, 12).toUpperCase(), covX + covW / 2, covY + covH / 2);
       ctx.textAlign = "left";
     }
     ctx.restore();
@@ -1015,8 +1014,7 @@ async function exportActiveDramaPng() {
     ctx.textBaseline = "top";
     ctx.fillStyle = st.color;
     ctx.font = "700 14px 'Segoe UI', sans-serif";
-    const sevStr = "🔥".repeat(Math.max(1, Math.min(5, d.severity || 3)));
-    ctx.fillText(`${st.icon} ${st.label.toUpperCase()}   ·   ${pl.icon} ${pl.label}   ·   ${sevStr} (${d.severity}/5)`, tx, covY + 2);
+    ctx.fillText(`${st.label.toUpperCase()}   ·   ${pl.label}   ·   Siddet ${d.severity || 3}/5`, tx, covY + 2);
 
     ctx.fillStyle = "#f8fafc";
     ctx.font = "800 28px 'Segoe UI', sans-serif";
@@ -1055,9 +1053,9 @@ async function exportActiveDramaPng() {
       ctx.stroke();
 
       ctx.textAlign = "center";
-      ctx.font = "700 22px 'Segoe UI Emoji', sans-serif";
+      ctx.font = "800 18px 'Segoe UI', sans-serif";
       ctx.fillStyle = lit ? "#ffffff" : "#64748b";
-      ctx.fillText(s.icon, sx + stepW / 2, y + 12);
+      ctx.fillText(`#${idx + 1}`, sx + stepW / 2, y + 14);
 
       ctx.font = "700 13px 'Segoe UI', sans-serif";
       ctx.fillStyle = lit ? "#f8fafc" : "#64748b";
@@ -1081,7 +1079,7 @@ async function exportActiveDramaPng() {
 
       ctx.fillStyle = "#34d399";
       ctx.font = "800 13px 'Segoe UI', sans-serif";
-      ctx.fillText("⚖️ OLAY NASIL SONUÇLANDI?" + (conc.event_date ? `  ·  ${formatDateTR(conc.event_date)}` : ""), PAD + 20, y + 14);
+      ctx.fillText("OLAY NASIL SONUÇLANDI?" + (conc.event_date ? `  ·  ${formatDateTR(conc.event_date)}` : ""), PAD + 20, y + 14);
 
       ctx.fillStyle = "#f8fafc";
       ctx.font = "700 18px 'Segoe UI', sans-serif";
@@ -1099,7 +1097,7 @@ async function exportActiveDramaPng() {
     // Timeline summary rows
     ctx.fillStyle = "#f8fafc";
     ctx.font = "800 16px 'Segoe UI', sans-serif";
-    ctx.fillText(`🕒 ZAMAN ÇİZELGESİ ÖZETİ (${events.length} Gelişme)`, PAD, y);
+    ctx.fillText(`ZAMAN ÇİZELGESİ ÖZETİ (${events.length} Gelişme)`, PAD, y);
     y += 32;
 
     if (!shownEvents.length) {
@@ -1124,7 +1122,7 @@ async function exportActiveDramaPng() {
 
         ctx.fillStyle = sm.color;
         ctx.font = "700 12.5px 'Segoe UI', sans-serif";
-        const head = `${sm.icon} ${sm.label}` + (ev.event_date ? ` · ${formatDateTR(ev.event_date)}` : "");
+        const head = `${sm.label}` + (ev.event_date ? ` · ${formatDateTR(ev.event_date)}` : "");
         ctx.fillText(head, PAD + 18, y + 9);
 
         ctx.fillStyle = "#f1f5f9";
@@ -1149,11 +1147,11 @@ async function exportActiveDramaPng() {
     a.download = `drama-ozet-${slug}.png`;
     a.href = canvas.toDataURL("image/png");
     a.click();
-    toast("Drama özet kartı PNG olarak indirildi 🖼️", "success");
+    toast("Drama özet kartı PNG olarak indirildi", "success");
   } catch (err) {
     toast("PNG oluşturulamadı: " + err.message, "error");
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = "🖼️ PNG Kartı"; }
+    if (btn) { btn.disabled = false; btn.textContent = "PNG Kartı"; }
   }
 }
 

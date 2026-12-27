@@ -1,0 +1,69 @@
+  {% modal id="gifModal" dialog_cls="modal-gif" title="Yeni GIF Ekle" title_id="gifModalTitle" icon="gif_box" close_id="btnCloseGifModal" %}
+      <form id="gifForm" class="modal-body">
+        <input type="hidden" id="gifId" />
+        <input type="hidden" id="gifWidth" value="0" />
+        <input type="hidden" id="gifHeight" value="0" />
+
+        <div class="yt-url-fetch-box">
+          <label for="gifRemoteUrl">GIF URL'si veya Tenor/Giphy Linki (veya PC'den yükle / Ctrl+V yapıştır)</label>
+          <div class="online-search-row">
+            <input type="url" id="gifRemoteUrl" class="text-input" placeholder="https://.../ornek.gif veya Tenor/Giphy linki..." />
+            <button type="button" class="btn-secondary" id="btnGifCacheUrl"><i>offline_pin</i> Önbelleğe Al</button>
+          </div>
+        </div>
+
+        <div class="gif-modal-layout">
+          <div class="gif-preview-col">
+            <div class="gif-preview-box" id="gifPreviewBox">
+              <div class="cover-placeholder" id="gifPreviewPh">
+                <span style="font-size:30px"><i>gif_box</i></span>
+                <span>GIF Önizleme<br/><small>Dosya seç veya Ctrl+V yapıştır</small></span>
+              </div>
+              <img id="gifPreviewImg" alt="GIF önizleme" style="display:none" />
+            </div>
+            <label class="btn-secondary btn-sm file-btn full-w">
+              <i>gif_box</i> PC'den .gif / .webp Seç
+              <input type="file" id="gifFileInput" accept="image/gif,image/webp,image/*" hidden />
+            </label>
+            <input type="hidden" id="gifLocalUrl" />
+          </div>
+
+          <div class="form-fields">
+            <div class="form-group">
+              <label for="gifTitle">GIF Adı *</label>
+              <input type="text" id="gifTitle" class="text-input" required placeholder="Örn: Şaşıran Kedi, Frieren Smug, GG..." />
+            </div>
+            <div class="form-group">
+              <label for="gifTags">Etiketler (virgülle ayır)</label>
+              <input type="text" id="gifTags" class="text-input" placeholder="Örn: Reaksiyon, Anime, Oyun, Komik..." />
+              <div class="quick-tag-chips" id="gifQuickTags">
+                <button type="button" class="qt-chip" data-gif-tag="Reaksiyon">+ Reaksiyon</button>
+                <button type="button" class="qt-chip" data-gif-tag="Komik">+ Komik</button>
+                <button type="button" class="qt-chip" data-gif-tag="Anime">+ Anime</button>
+                <button type="button" class="qt-chip" data-gif-tag="Oyun">+ Oyun</button>
+                <button type="button" class="qt-chip" data-gif-tag="Tepki">+ Tepki</button>
+                <button type="button" class="qt-chip" data-gif-tag="Edit">+ Edit</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="gifNotes">Not (Opsiyonel)</label>
+              <textarea id="gifNotes" class="textarea-input" rows="3" placeholder="Hangi sahneden / ne zaman kullanırsın..."></textarea>
+            </div>
+            <label class="checkbox-pill">
+              <input type="checkbox" id="gifFavorite" />
+              <span><i>favorite</i> Favori GIF'lerime Ekle</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-danger-outline" id="btnDeleteGif" style="display:none"><i>delete</i> Sil</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" id="btnCancelGifModal">Vazgeç</button>
+            <button type="submit" class="btn-primary" id="btnSaveGif"><i>save</i> Kaydet</button>
+          </div>
+        </div>
+      </form>
+  {% endmodal %}
+
+  <!-- EPISODE RATING & HEATMAP MODAL (SERIES & ANIME) -->

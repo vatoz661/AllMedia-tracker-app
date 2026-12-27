@@ -14,25 +14,25 @@ const EP_QUICK_SCORES = [0, 3, 5, 6, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 
 const EP_SUB_CRITERIA = {
   anime: [
-    { key: "story",     icon: "📖", label: "Hikaye & Akış" },
-    { key: "animation", icon: "✨", label: "Animasyon" },
-    { key: "music",     icon: "🎵", label: "Müzik & Atmosfer" },
-    { key: "emotion",   icon: "🔥", label: "Duygu / Aksiyon" },
+    { key: "story",     icon: "<i>menu_book</i>",             label: "Hikaye & Akış" },
+    { key: "animation", icon: "<i>auto_awesome</i>",          label: "Animasyon" },
+    { key: "music",     icon: "<i>music_note</i>",            label: "Müzik & Atmosfer" },
+    { key: "emotion",   icon: "<i>local_fire_department</i>", label: "Duygu / Aksiyon" },
   ],
   series: [
-    { key: "story",   icon: "📖", label: "Senaryo" },
-    { key: "acting",  icon: "🎭", label: "Oyunculuk" },
-    { key: "visuals", icon: "🎥", label: "Görsellik & Yönetim" },
-    { key: "pacing",  icon: "⚡", label: "Tempo & Gerilim" },
+    { key: "story",   icon: "<i>menu_book</i>",      label: "Senaryo" },
+    { key: "acting",  icon: "<i>theater_comedy</i>", label: "Oyunculuk" },
+    { key: "visuals", icon: "<i>videocam</i>",       label: "Görsellik & Yönetim" },
+    { key: "pacing",  icon: "<i>bolt</i>",           label: "Tempo & Gerilim" },
   ],
 };
 
 const OST_KIND_META = {
-  op:     { icon: "🎬", label: "OP" },
-  ed:     { icon: "🌙", label: "ED" },
-  ost:    { icon: "🎵", label: "OST" },
-  insert: { icon: "✨", label: "Insert" },
-  theme:  { icon: "🎼", label: "Tema" },
+  op:     { icon: "<i>movie</i>",         label: "OP" },
+  ed:     { icon: "<i>dark_mode</i>",     label: "ED" },
+  ost:    { icon: "<i>music_note</i>",    label: "OST" },
+  insert: { icon: "<i>auto_awesome</i>",  label: "Insert" },
+  theme:  { icon: "<i>library_music</i>", label: "Tema" },
 };
 
 let epModalTab = "episodes"; // episodes | ost
@@ -91,7 +91,7 @@ async function openEpisodesModal(entryId) {
 
     const cat = CATEGORIES[state.epEntry.category] || CATEGORIES.series;
     $("#epModalTitle").textContent = `${state.epEntry.title}`;
-    $("#epModalSub").textContent = `${cat.icon} ${cat.singular} · Bölüm Isı Haritası & Puanlama`;
+    $("#epModalSub").innerHTML = `${cat.icon} ${esc(cat.singular)} · Bölüm Isı Haritası &amp; Puanlama`;
     $("#epHeaderPoster").innerHTML = renderPosterHtml(state.epEntry, true);
 
     // Suggest sensible next season & count
@@ -157,7 +157,7 @@ function renderEpisodesModal() {
   if (favShelf) {
     if (favEps.length) {
       favShelf.style.display = "flex";
-      favShelf.innerHTML = `<span class="adv-fav-shelf-lbl">🏆 En Sevdiğim Bölümler:</span>` +
+      favShelf.innerHTML = `<span class="adv-fav-shelf-lbl"><i>trophy</i> En Sevdiğim Bölümler:</span>` +
         favEps.map((e) => `
           <button type="button" class="adv-fav-pill clickable" data-jump-fav-ep="${epKey(e)}" title="${esc(e.title || "")}">
             ★ S${e.season}B${e.episode_number}${e.title ? ` · ${esc(e.title.slice(0, 26))}` : ""}${e.rating > 0 ? ` (${formatNumber(e.rating)})` : ""}
@@ -172,15 +172,15 @@ function renderEpisodesModal() {
   const best = st.best_episode;
   const worst = st.worst_episode;
   const applyBtnHtml = st.rated > 0
-    ? `<button type="button" class="btn-gold btn-sm" id="btnEpApplyAvg" title="Bölüm ortalamasını ana kaydın genel puanı yap">⭐ Ortalamayı Genel Puana Uygula (${formatNumber(Math.round(st.avg_rating * 2) / 2)})</button>`
+    ? `<button type="button" class="btn-gold btn-sm" id="btnEpApplyAvg" title="Bölüm ortalamasını ana kaydın genel puanı yap"><i>star</i> Ortalamayı Genel Puana Uygula (${formatNumber(Math.round(st.avg_rating * 2) / 2)})</button>`
     : "";
 
   $("#epStatsStrip").innerHTML = `
     <div class="ep-stat-pills">
-      <span class="ep-stat-pill">📺 İzlendi: <strong>${st.watched} / ${st.total}</strong></span>
-      <span class="ep-stat-pill">⭐ Ort: <strong>${st.rated > 0 ? st.avg_rating.toFixed(2) : "—"}</strong> <small style="color:var(--text-dim)">(${st.rated} puan)</small></span>
-      ${best ? `<span class="ep-stat-pill best">🏆 En İyi: <strong>S${best.season}B${best.episode_number} (${formatNumber(best.rating)})</strong></span>` : ""}
-      ${worst && st.rated > 1 ? `<span class="ep-stat-pill">📉 En Düşük: <strong style="color:#fb7185">S${worst.season}B${worst.episode_number} (${formatNumber(worst.rating)})</strong></span>` : ""}
+      <span class="ep-stat-pill"><i>tv</i> İzlendi: <strong>${st.watched} / ${st.total}</strong></span>
+      <span class="ep-stat-pill"><i>star</i> Ort: <strong>${st.rated > 0 ? st.avg_rating.toFixed(2) : "—"}</strong> <small style="color:var(--text-dim)">(${st.rated} puan)</small></span>
+      ${best ? `<span class="ep-stat-pill best"><i>trophy</i> En İyi: <strong>S${best.season}B${best.episode_number} (${formatNumber(best.rating)})</strong></span>` : ""}
+      ${worst && st.rated > 1 ? `<span class="ep-stat-pill"><i>trending_down</i> En Düşük: <strong style="color:#fb7185">S${worst.season}B${worst.episode_number} (${formatNumber(worst.rating)})</strong></span>` : ""}
     </div>
     ${applyBtnHtml}
   `;
@@ -192,7 +192,7 @@ function renderEpisodesModal() {
         method: "PATCH",
         body: JSON.stringify({ rating: rounded }),
       });
-      toast(`Genel puan ★ ${formatNumber(rounded)} olarak güncellendi ⭐`, "success");
+      toast(`Genel puan ★ ${formatNumber(rounded)} olarak güncellendi`, "success");
       await actions.loadEntries();
     } catch (err) {
       toast(err.message, "error");
@@ -205,12 +205,12 @@ function renderEpisodesModal() {
     const totalHint = entry.progress_total > 0 ? Math.min(500, Math.round(entry.progress_total)) : 0;
     area.innerHTML = `
       <div class="empty-state" style="padding:28px 16px">
-        <div class="empty-icon">📊</div>
+        <div class="empty-icon"><i>bar_chart</i></div>
         <h3>Henüz bölüm eklenmedi</h3>
         <p>Bölüm isimlerini internetten tek tıkla çekebilir veya yukarıdan sezon &amp; bölüm sayısı girip anında ısı haritanı oluşturabilirsin.</p>
         <div class="empty-actions">
-          <button type="button" class="btn-primary btn-sm" id="epEmptyFetch">🌐 Bölüm İsimlerini Çek</button>
-          ${totalHint > 0 ? `<button type="button" class="btn-secondary btn-sm" id="epEmptyQuickGen">⚡ ${totalHint} Bölüm Oluştur (Sezon 1)</button>` : ""}
+          <button type="button" class="btn-primary btn-sm" id="epEmptyFetch"><i>public</i> Bölüm İsimlerini Çek</button>
+          ${totalHint > 0 ? `<button type="button" class="btn-secondary btn-sm" id="epEmptyQuickGen"><i>bolt</i> ${totalHint} Bölüm Oluştur (Sezon 1)</button>` : ""}
         </div>
       </div>`;
     $("#epEmptyFetch")?.addEventListener("click", fetchOnlineEpisodesForModal);
@@ -245,13 +245,13 @@ function renderEpisodesModal() {
           `S${ep.season} B${ep.episode_number}`,
           ep.title || "",
           ep.is_favorite ? "★ En Sevdiğim Bölüm" : "",
-          ep.tags ? `🏷️ ${ep.tags}` : "",
-          ep.air_date ? `📅 ${formatDateTR(ep.air_date)}` : "",
-          ep.runtime > 0 ? `⏱️ ${ep.runtime} dk` : "",
-          ep.is_filler ? "⚠️ Filler" : (ep.is_recap ? "🔁 Recap" : ""),
+          ep.tags ?` ${ep.tags}` : "",
+          ep.air_date ?` ${formatDateTR(ep.air_date)}` : "",
+          ep.runtime > 0 ?` ${ep.runtime} dk` : "",
+          ep.is_filler ?"Filler" : (ep.is_recap ?"Recap" : ""),
           ep.rating > 0 ? `★ ${formatNumber(ep.rating)}` : "",
         ].filter(Boolean);
-        const tip = metaParts.join(" · ") + (ep.note && !ep.is_spoiler ? `\n“${ep.note}”` : (ep.is_spoiler ? "\n🙈 (Spoiler notu)" : ""));
+        const tip = metaParts.join(" · ") + (ep.note && !ep.is_spoiler ?`\n“${ep.note}”` : (ep.is_spoiler ?"\n (Spoiler notu)" : ""));
         const flagHtml = ep.is_filler
           ? `<span class="ep-tile-flag filler">F</span>`
           : (ep.is_recap ? `<span class="ep-tile-flag recap">R</span>` : "");
@@ -274,15 +274,15 @@ function renderEpisodesModal() {
         const metaTags = [
           ep.is_favorite ? `<span class="ep-tag-fav">★ En Sevdiğim</span>` : "",
           ...epTagList.map((t) => `<span class="ep-tag-custom">#${esc(t)}</span>`),
-          subVals.length ? `<span class="ep-tag-sub">🎨 ${subVals.length} alt puan</span>` : "",
-          ep.air_date ? `<span>📅 ${formatDateTR(ep.air_date)}</span>` : "",
-          ep.runtime > 0 ? `<span>⏱️ ${ep.runtime} dk</span>` : "",
-          ep.is_filler ? `<span class="ep-tag-filler">⚠️ Filler</span>` : "",
-          ep.is_recap ? `<span class="ep-tag-recap">🔁 Recap</span>` : "",
+          subVals.length ? `<span class="ep-tag-sub"><i>palette</i> ${subVals.length} alt puan</span>` : "",
+          ep.air_date ? `<span><i>calendar_month</i> ${formatDateTR(ep.air_date)}</span>` : "",
+          ep.runtime > 0 ? `<span><i>timer</i> ${ep.runtime} dk</span>` : "",
+          ep.is_filler ? `<span class="ep-tag-filler"><i>warning</i> Filler</span>` : "",
+          ep.is_recap ? `<span class="ep-tag-recap"><i>repeat</i> Recap</span>` : "",
         ].filter(Boolean).join("");
         const noteHtml = ep.note
           ? (ep.is_spoiler
-            ? `<div class="ep-list-note is-spoiler" data-reveal-spoiler="1" title="Spoiler notunu görmek için tıkla">🙈 <span class="spoiler-blur">${esc(ep.note)}</span></div>`
+            ? `<div class="ep-list-note is-spoiler" data-reveal-spoiler="1" title="Spoiler notunu görmek için tıkla"><i>visibility_off</i> <span class="spoiler-blur">${esc(ep.note)}</span></div>`
             : `<div class="ep-list-note">“${esc(ep.note)}”</div>`)
           : "";
         return `
@@ -293,7 +293,7 @@ function renderEpisodesModal() {
               ${metaTags ? `<div class="ep-list-meta-tags">${metaTags}</div>` : ""}
               ${noteHtml}
             </div>
-            <span style="font-size:11.5px;color:${ep.watched ? "var(--success)" : "var(--text-dim)"}">${ep.watched ? "✅ İzlendi" : "İzlenmedi"}</span>
+            <span style="font-size:11.5px;color:${ep.watched ? "var(--success)" : "var(--text-dim)"}">${ep.watched ? "<i>check_circle</i> İzlendi" : "İzlenmedi"}</span>
           </div>`;
       }).join("")}</div>`;
     }
@@ -329,7 +329,7 @@ function renderEpSubRatingsEditor() {
   if (avgEl) {
     avgEl.innerHTML = vals.length
       ? `Bölüm Alt Puan Ort.: <strong style="color:${epScoreColor(avg)}">★ ${formatNumber(avg)}</strong> (${vals.length}/${criteria.length})`
-      : `🎨 Bölüm Alt Puanları (isteğe bağlı)`;
+      : `Bölüm Alt Puanları (isteğe bağlı)`;
   }
   const applyBtn = $("#btnEpApplySubAvg");
   if (applyBtn) applyBtn.disabled = vals.length === 0;
@@ -476,7 +476,7 @@ async function fetchOnlineEpisodesForModal() {
   if (!state.epEntry) return;
   const btn = $("#btnEpFetchOnline");
   btn.disabled = true;
-  btn.textContent = "⏳ Çekiliyor...";
+  btn.textContent = "Çekiliyor...";
   try {
     const res = await api(`/api/entries/${state.epEntry.id}/episodes/fetch-online`, {
       method: "POST",
@@ -494,12 +494,12 @@ async function fetchOnlineEpisodesForModal() {
     renderEpisodesModal();
     await actions.loadEntries();
     const srcTag = res.source ? ` [${res.source}]` : "";
-    toast(`${res.fetched} bölüm çekildi${srcTag} (${res.added} yeni, ${res.updated_titles} güncel) 🌐`, "success");
+    toast(`${res.fetched} bölüm çekildi${srcTag} (${res.added} yeni, ${res.updated_titles} güncel)`, "success");
   } catch (err) {
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "🌐 Detayları Çek";
+    btn.textContent = "Detayları Çek";
   }
 }
 
@@ -510,7 +510,7 @@ async function exportEpisodesHeatmapPng() {
   }
   const btn = $("#btnEpExportPng");
   btn.disabled = true;
-  btn.textContent = "⏳ Hazırlanıyor...";
+  btn.textContent = "Hazırlanıyor...";
 
   try {
     const entry = state.epEntry;
@@ -600,7 +600,7 @@ async function exportEpisodesHeatmapPng() {
     const cat = CATEGORIES[entry.category] || CATEGORIES.series;
     ctx.fillStyle = "#94a3b8";
     ctx.font = "600 14px 'Segoe UI', sans-serif";
-    const bestTxt = st.best_episode ? `  ·  🏆 En İyi: S${st.best_episode.season}B${st.best_episode.episode_number} (${formatNumber(st.best_episode.rating)})` : "";
+    const bestTxt = st.best_episode ?` · En İyi: S${st.best_episode.season}B${st.best_episode.episode_number} (${formatNumber(st.best_episode.rating)})` : "";
     ctx.fillText(`${cat.singular} Bölüm Isı Haritası  ·  ${st.watched}/${st.total} İzlendi${bestTxt}`, tx, py + 42);
 
     // Big Average Pill on right
@@ -699,12 +699,12 @@ async function exportEpisodesHeatmapPng() {
     a.download = `${safe || "bolumler"}-isi-haritasi.png`;
     a.href = canvas.toDataURL("image/png");
     a.click();
-    toast("Bölüm Isı Haritası PNG olarak indirildi 📸", "success");
+    toast("Bölüm Isı Haritası PNG olarak indirildi", "success");
   } catch (err) {
     toast("PNG oluşturulamadı: " + err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "📸 Isı Haritası (PNG)";
+    btn.textContent = "Isı Haritası (PNG)";
   }
 }
 
@@ -809,7 +809,7 @@ export function bindEpisodeEvents() {
       state.epStats = res.stats || null;
       renderEpisodesModal();
       await actions.loadEntries();
-      toast(`S${ep.season} B${ep.episode_number}'e kadar tüm bölümler izlendi işaretlendi ✅`, "success");
+      toast(`S${ep.season} B${ep.episode_number}'e kadar tüm bölümler izlendi işaretlendi`, "success");
     } catch (err) {
       toast(err.message, "error");
     }
@@ -882,7 +882,7 @@ export function bindEpisodeEvents() {
     if (avgEl) {
       avgEl.innerHTML = vals.length
         ? `Bölüm Alt Puan Ort.: <strong style="color:${epScoreColor(avg)}">★ ${formatNumber(avg)}</strong> (${vals.length}/${criteria.length})`
-        : `🎨 Bölüm Alt Puanları (isteğe bağlı)`;
+        : `Bölüm Alt Puanları (isteğe bağlı)`;
     }
     if ($("#btnEpApplySubAvg")) $("#btnEpApplySubAvg").disabled = vals.length === 0;
   });
@@ -939,7 +939,7 @@ export function bindEpisodeEvents() {
       $("#epOstUrl").value = tr.url || "";
       $("#epOstNote").value = tr.note || "";
       $("#epOstFav").checked = Boolean(tr.favorite);
-      $("#btnEpAddOst").textContent = "💾 Güncelle";
+      $("#btnEpAddOst").textContent = "Güncelle";
       $("#epOstTitle").focus();
       return;
     }
@@ -976,8 +976,8 @@ function renderEpOstPane() {
             <strong>${esc(tr.title)}</strong>
           </div>
           <div class="adv-item-actions">
-            ${tr.url ? `<button type="button" class="btn-secondary btn-xs" data-ep-ost-open="${esc(tr.url)}" title="${esc(tr.url)}">▶ Dinle ↗</button>` : ""}
-            <button type="button" class="btn-ghost btn-xs" data-ep-ost-edit="${esc(tr.id)}" title="Düzenle">✏️</button>
+            ${tr.url ? `<button type="button" class="btn-secondary btn-xs" data-ep-ost-open="${esc(tr.url)}" title="${esc(tr.url)}"><i>play_arrow</i> Dinle ↗</button>` : ""}
+            <button type="button" class="btn-ghost btn-xs" data-ep-ost-edit="${esc(tr.id)}" title="Düzenle"><i>edit</i></button>
             <button type="button" class="btn-ghost btn-xs" data-ep-ost-del="${esc(tr.id)}" title="Sil">✕</button>
           </div>
         </div>
@@ -1042,7 +1042,7 @@ async function saveEpOstFromForm() {
     next.push(item);
   }
   resetEpOstForm();
-  await persistEntrySoundtracks(next, "Müzik kaydedildi 🎵");
+  await persistEntrySoundtracks(next, "Müzik kaydedildi");
 }
 
 async function resolveYoutubeForEpOst() {
@@ -1053,7 +1053,7 @@ async function resolveYoutubeForEpOst() {
   }
   const btn = $("#btnEpOstYtFetch");
   btn.disabled = true;
-  btn.textContent = "⏳";
+  btn.textContent = "";
   try {
     const res = await api("/api/youtube/resolve", {
       method: "POST",
@@ -1061,12 +1061,12 @@ async function resolveYoutubeForEpOst() {
     });
     if (res.title) $("#epOstTitle").value = res.title;
     if (res.source_url) $("#epOstUrl").value = res.source_url;
-    toast("YouTube müzik başlığı çekildi 🎵", "success");
+    toast("YouTube müzik başlığı çekildi", "success");
   } catch (err) {
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "⚡ Ad Çek";
+    btn.textContent = "Ad Çek";
   }
 }
 

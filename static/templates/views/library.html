@@ -1,0 +1,110 @@
+      <section class="view" id="view-library">
+        <div class="filter-bar">
+          <div class="status-pills" id="statusPills">
+            <button class="pill active" data-status="all">Tümü</button>
+            <button class="pill" data-status="in_progress"><i>schedule</i> Devam Ediyor</button>
+            <button class="pill" data-status="completed"><i>check</i> Bitirdim</button>
+            <button class="pill" data-status="planned"><i>strategy</i> Planlıyorum</button>
+            <button class="pill" data-status="on_hold"><i>pause</i> Beklemede</button>
+            <button class="pill" data-status="dropped"><i>close</i> Bıraktım</button>
+          </div>
+
+          <div class="filter-controls">
+            <select id="filterYear" class="select-input" title="Yıl Filtresi">
+              <option value="all">Tüm Yıllar</option>
+            </select>
+            <select id="filterSort" class="select-input" title="Sıralama">
+              <option value="updated_desc">Son Güncellenen (Yeni → Eski)</option>
+              <option value="updated_asc">Son Güncellenen (Eski → Yeni)</option>
+              <option value="created_desc">Eklenme Tarihi (Yeni → Eski)</option>
+              <option value="created_asc">Eklenme Tarihi (Eski → Yeni)</option>
+              <option value="title_asc">İsim (A → Z)</option>
+              <option value="title_desc">İsim (Z → A)</option>
+              <option value="rating_desc">Puan (Yüksek → Düşük)</option>
+              <option value="rating_asc">Puan (Düşük → Yüksek)</option>
+              <option value="end_desc">Bitiş Tarihi (Yeni → Eski)</option>
+              <option value="end_asc">Bitiş Tarihi (Eski → Yeni)</option>
+              <option value="start_desc">Başlangıç Tarihi (Yeni → Eski)</option>
+              <option value="start_asc">Başlangıç Tarihi (Eski → Yeni)</option>
+              <option value="release_desc">Çıkış Tarihi (Yeni → Eski)</option>
+              <option value="release_asc">Çıkış Tarihi (Eski → Yeni)</option>
+              <option value="progress_desc">Süre / İlerleme (Çok → Az)</option>
+              <option value="progress_asc">Süre / İlerleme (Az → Çok)</option>
+              <option value="priority_desc">Bekleme Önceliği</option>
+            </select>
+            <button type="button" class="icon-btn sort-dir-btn" id="btnFlipSortDir" title="Sıralama yönünü ters çevir (Artan ↔ Azalan)">
+              <i>swap_vert</i>
+            </button>
+            <button type="button" class="pill adv-filter-toggle" id="btnToggleAdvFilters" title="Platform, Tür, Puan ve Öncelik Filtreleri">
+              <i>tune</i>
+              <span>Filtreler</span>
+              <span class="adv-filter-badge" id="advFilterCountBadge" style="display:none">0</span>
+            </button>
+            <label class="fav-toggle" title="Sadece Favoriler">
+              <input type="checkbox" id="filterFav" />
+              <span><i>favorite</i> Favoriler</span>
+            </label>
+            <div class="view-toggle">
+              <button class="vt-btn i active" data-mode="grid" title="Afiş Kartları">grid_on</button>
+              <button class="vt-btn i" data-mode="table" title="HLTB Liste Görünümü">menu</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="adv-filter-drawer" id="libraryAdvFilters" style="display:none">
+          <div class="adv-filter-item" id="filterSubCatWrap">
+            <label for="filterSubCategory">Kategori</label>
+            <select id="filterSubCategory" class="select-input text-sm">
+              <option value="all">Tüm Kategoriler</option>
+              <option value="game">Oyunlar</option>
+              <option value="movie">Filmler</option>
+              <option value="series">Diziler</option>
+              <option value="anime">Animeler</option>
+              <option value="manga">Mangalar</option>
+              <option value="book">Kitaplar</option>
+            </select>
+          </div>
+          <div class="adv-filter-item">
+            <label for="filterPlatform">Platform / Kaynak</label>
+            <select id="filterPlatform" class="select-input text-sm">
+              <option value="all">Tüm Platformlar</option>
+            </select>
+          </div>
+          <div class="adv-filter-item">
+            <label for="filterTag">Tür / Etiket</label>
+            <select id="filterTag" class="select-input text-sm">
+              <option value="all">Tüm Türler</option>
+            </select>
+          </div>
+          <div class="adv-filter-item">
+            <label for="filterMinRating">Puan Filtresi</label>
+            <select id="filterMinRating" class="select-input text-sm">
+              <option value="all">Tüm Puanlar</option>
+              <option value="9">9.0 ve üzeri</option>
+              <option value="8">8.0 ve üzeri</option>
+              <option value="7">7.0 ve üzeri</option>
+              <option value="5">5.0 ve üzeri</option>
+              <option value="rated">Sadece Puanlanmış</option>
+              <option value="unrated">Sadece Puansız</option>
+            </select>
+          </div>
+          <div class="adv-filter-item">
+            <label for="filterPriority">Öncelik</label>
+            <select id="filterPriority" class="select-input text-sm">
+              <option value="all">Tüm Öncelikler</option>
+              <option value="high">Çok Bekliyorum</option>
+              <option value="medium">İlgimi Çekiyor</option>
+              <option value="low">Belki Bakarım</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="library-meta-bar">
+          <span id="libraryCountText">0 kayıt gösteriliyor</span>
+          <button class="btn-ghost btn-sm" id="btnClearFilters" style="display:none">Filtreleri Temizle</button>
+        </div>
+
+        <div id="libraryContainer" class="media-grid"></div>
+      </section>
+
+      <!-- VIEW: CALENDAR & GITHUB ACTIVITY HEATMAP -->

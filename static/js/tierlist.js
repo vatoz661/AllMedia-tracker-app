@@ -97,7 +97,7 @@ function scheduleTierSave() {
 
 function renderTierCardHtml(entry) {
   const scoreHtml = entry.is_drama
-    ? `<span class="tier-card-score">${"🔥".repeat(Math.max(1, Math.min(5, entry.severity || 3)))}</span>`
+    ? `<span class="tier-card-score">${"<i>local_fire_department</i>".repeat(Math.max(1, Math.min(5, entry.severity || 3)))}</span>`
     : (entry.rating > 0 ? `<span class="tier-card-score">★${formatNumber(entry.rating)}</span>` : "");
   return `
     <div class="tier-card" draggable="true" data-entry-id="${esc(String(entry.id))}" title="${esc(entry.title)}${entry.is_drama ? ` (${entry.severity}/5 Kaos)` : (entry.rating > 0 ? ` (★ ${formatNumber(entry.rating)})` : "")}">
@@ -151,7 +151,7 @@ function renderTierBoard() {
   } else if (!unplaced.length) {
     pauseTierPoolRecycler();
     poolEl.className = "tier-pool dropzone";
-    poolEl.innerHTML = `<div style="color:var(--success);font-size:13px;padding:12px">🎉 Harika! Bu listedeki tüm yapımları kademelere yerleştirdin.</div>`;
+    poolEl.innerHTML = `<div style="color:var(--success);font-size:13px;padding:12px"><i>celebration</i> Harika! Bu listedeki tüm yapımları kademelere yerleştirdin.</div>`;
   } else {
     if (!tierPoolRecycler) {
       tierPoolRecycler = new GridRecyclerView(poolEl, {
@@ -316,7 +316,7 @@ function showQuickTierPopover(entryId, x, y) {
     `<button type="button" class="qtp-btn" style="background:${esc(t.color)}" data-assign-tier="${esc(t.id)}">${esc(t.label)}</button>`
   ).join("") +
     `<button type="button" class="qtp-btn pool-btn" data-assign-tier="__pool__">Havuz</button>` +
-    `<button type="button" class="qtp-btn pool-btn" data-edit-entry="${esc(String(entryId))}">✏️</button>`;
+    `<button type="button" class="qtp-btn pool-btn" data-edit-entry="${esc(String(entryId))}"><i>edit</i></button>`;
 
   pop.style.display = "block";
   const pw = pop.offsetWidth || 240;
@@ -376,7 +376,7 @@ function autoFillTiersByRating() {
   state.placements = newPlacements;
   renderTierBoard();
   scheduleTierSave();
-  toast(`${placedCount} yapım puanlarına göre yerleştirildi ✨`, "success");
+  toast(`${placedCount} yapım puanlarına göre yerleştirildi`, "success");
 }
 
 function addCustomTierRow() {
@@ -402,7 +402,7 @@ function resetTierPlacements() {
 async function exportTierListToPng() {
   const btn = $("#btnTierExportPng");
   btn.disabled = true;
-  btn.textContent = "⏳ Hazırlanıyor...";
+  btn.textContent = "Hazırlanıyor...";
 
   try {
     const eligible = getTierEligibleEntries();
@@ -601,12 +601,12 @@ async function exportTierListToPng() {
     a.download = `${safeName || "tier-list"}.png`;
     a.href = dataUrl;
     a.click();
-    toast("Tier List PNG olarak indirildi 📸", "success");
+    toast("Tier List PNG olarak indirildi", "success");
   } catch (err) {
     toast("PNG oluşturulamadı: " + err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "📸 PNG İndir";
+    btn.textContent = "PNG İndir";
   }
 }
 

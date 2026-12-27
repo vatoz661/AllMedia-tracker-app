@@ -1,6 +1,6 @@
 /* ============================================================
    Oyunlara Özel Gelişmiş Mod İnceleme Stüdyosu
-   - Tek Ekran Sekmeli Düzen (📋 Genel · ⏱️ HLTB & Profil · 🎨 Alt Puanlar · ⚔️ Boss/Bölüm · 🎵 OST)
+   - Tek Ekran Sekmeli Düzen ( Genel · HLTB & Profil · Alt Puanlar · Boss/Bölüm · OST)
    - Sadece Oyunlar kategorisinde aktiftir (diğer kategoriler temiz kalır)
    - Oynama Profili (Zorluk, Bitirme Şekli, DLC) & Özel Alt Puan Kriterleri
    - Tek Tıkla Yüksek Çözünürlüklü Oyun İnceleme Kartı (PNG)
@@ -10,24 +10,25 @@ import {
   $, $$, esc, todayStr, formatDateTR, formatNumber, resolveCoverSrc,
   loadImageForCanvas, drawRoundedRect, parseTagsList, toast, api, openExternalUrlRaw,
 } from "./core.js";
+import { iconHtml } from "./ui.js";
 
 const MODE_STORAGE_KEY = "medya_entry_modal_mode_v1";
 
 const GAME_SUB_CRITERIA = [
-  { key: "gameplay",     icon: "🎮", label: "Oynanış & Mekanik" },
-  { key: "visuals",      icon: "🖥️", label: "Görsel Dizayn" },
-  { key: "art_style",    icon: "🎨", label: "Sanat Tarzı & Atmosfer" },
-  { key: "music",        icon: "🎵", label: "Müzik & Ses Tasarımı" },
-  { key: "story",        icon: "📖", label: "Hikaye & Lore" },
-  { key: "level_design", icon: "🗺️", label: "Bölüm / Dünya Tasarımı" },
-  { key: "bosses",       icon: "⚔️", label: "Boss & Düşman Tasarımı" },
-  { key: "performance",  icon: "⚙️", label: "Teknik & Performans" },
+  { key: "gameplay",     icon: "<i>stadia_controller</i>", label: "Oynanış & Mekanik" },
+  { key: "visuals",      icon: "<i>desktop_windows</i>",   label: "Görsel Dizayn" },
+  { key: "art_style",    icon: "<i>palette</i>",           label: "Sanat Tarzı & Atmosfer" },
+  { key: "music",        icon: "<i>music_note</i>",        label: "Müzik & Ses Tasarımı" },
+  { key: "story",        icon: "<i>menu_book</i>",         label: "Hikaye & Lore" },
+  { key: "level_design", icon: "<i>map</i>",               label: "Bölüm / Dünya Tasarımı" },
+  { key: "bosses",       icon: "<i>swords</i>",            label: "Boss & Düşman Tasarımı" },
+  { key: "performance",  icon: "<i>tune</i>",              label: "Teknik & Performans" },
 ];
 
 const GAME_STRUCTURE_MODES = [
-  { id: "bosses",   icon: "⚔️", label: "Boss Odaklı",         singular: "Boss",          placeholder: "Örn: Malenia, Messmer, Genichiro...", showAttempts: true,  tags: ["", "Kolay", "Orta", "Zor", "Çok Zor", "Efsane"] },
-  { id: "missions", icon: "🗺️", label: "Bölüm / Görev Odaklı", singular: "Bölüm / Görev", placeholder: "Örn: Görev 12: Farbanti, Chapter 4...", showAttempts: false, tags: ["", "Harika", "İyi", "Orta", "Zayıf", "Efsane"] },
-  { id: "regions",  icon: "🌍", label: "Bölge / Akt Odaklı",   singular: "Bölge / Akt",   placeholder: "Örn: Leyndell, Act 2, Limgrave...",    showAttempts: false, tags: ["", "Unutulmaz", "Harika", "İyi", "Sıkıcı", "Efsane"] },
+  { id: "bosses",   icon: "<i>swords</i>", label: "Boss Odaklı",          singular: "Boss",          placeholder: "Örn: Malenia, Messmer, Genichiro...", showAttempts: true,  tags: ["", "Kolay", "Orta", "Zor", "Çok Zor", "Efsane"] },
+  { id: "missions", icon: "<i>map</i>",    label: "Bölüm / Görev Odaklı", singular: "Bölüm / Görev", placeholder: "Örn: Görev 12: Farbanti, Chapter 4...", showAttempts: false, tags: ["", "Harika", "İyi", "Orta", "Zayıf", "Efsane"] },
+  { id: "regions",  icon: "<i>public</i>", label: "Bölge / Akt Odaklı",   singular: "Bölge / Akt",   placeholder: "Örn: Leyndell, Act 2, Limgrave...",    showAttempts: false, tags: ["", "Unutulmaz", "Harika", "İyi", "Sıkıcı", "Efsane"] },
 ];
 
 const advState = {
@@ -280,12 +281,12 @@ function renderLeftSummaryCard() {
   const favBoss = advState.review.highlights.find((x) => x.favorite) || advState.review.highlights[0];
   const favOst = advState.review.soundtracks.find((x) => x.favorite) || advState.review.soundtracks[0];
   const pills = [];
-  if (stats.count > 0) pills.push(`<span class="adv-sum-chip">🎨 Alt Ort: <strong style="color:${scoreColor(stats.avg)}">★ ${formatNumber(stats.avg)}</strong></span>`);
-  if (p.difficulty) pills.push(`<span class="adv-sum-chip">🛡️ ${esc(p.difficulty)}</span>`);
-  if (p.completion_type) pills.push(`<span class="adv-sum-chip">🏁 ${esc(p.completion_type)}</span>`);
-  if (p.dlc_included) pills.push(`<span class="adv-sum-chip">🧩 DLC Dahil</span>`);
-  if (favBoss) pills.push(`<span class="adv-sum-chip">⚔️ ${esc(favBoss.name)}</span>`);
-  if (favOst) pills.push(`<span class="adv-sum-chip">🎵 ${esc(favOst.title)}</span>`);
+  if (stats.count > 0) pills.push(`<span class="adv-sum-chip"><i>palette</i> Alt Ort: <strong style="color:${scoreColor(stats.avg)}">★ ${formatNumber(stats.avg)}</strong></span>`);
+  if (p.difficulty) pills.push(`<span class="adv-sum-chip"><i>shield</i> ${esc(p.difficulty)}</span>`);
+  if (p.completion_type) pills.push(`<span class="adv-sum-chip"><i>flag</i> ${esc(p.completion_type)}</span>`);
+  if (p.dlc_included) pills.push(`<span class="adv-sum-chip"><i>extension</i> DLC Dahil</span>`);
+  if (favBoss) pills.push(`<span class="adv-sum-chip"><i>swords</i> ${esc(favBoss.name)}</span>`);
+  if (favOst) pills.push(`<span class="adv-sum-chip"><i>music_note</i> ${esc(favOst.title)}</span>`);
 
   box.innerHTML = pills.length
     ? pills.join("")
@@ -351,13 +352,13 @@ function computeHltbVerdict(myHours, targetHours, targetLabel) {
   const absDiff = Math.abs(diff);
   const pctDiff = Math.round((absDiff / targetHours) * 100);
   if (pctDiff <= 7) {
-    return { cls: "match", short: `🎯 Tam Ortalamada (${formatNumber(myHours)}sa / ${formatNumber(targetHours)}sa)`, html: `🎯 <strong>Tam Oyuncu Ortalamasında!</strong> — ${esc(targetLabel)} ortalamasıyla neredeyse aynı sürede bitirdin.` };
+    return { cls: "match", short: `<i>target</i> Tam Ortalamada (${formatNumber(myHours)}sa / ${formatNumber(targetHours)}sa)`, html: `<i>target</i> <strong>Tam Oyuncu Ortalamasında!</strong> — ${esc(targetLabel)} ortalamasıyla neredeyse aynı sürede bitirdin.` };
   }
   if (diff < 0) {
-    const badge = pctDiff >= 25 ? "⚡ Speedrunner Temposu" : "🏃 Ortalamadan Hızlı";
+    const badge = pctDiff >= 25 ? "<i>bolt</i> Speedrunner Temposu" : "<i>directions_run</i> Ortalamadan Hızlı";
     return { cls: "faster", short: `${badge}: %${pctDiff} daha hızlı (-${formatNumber(absDiff)}sa)`, html: `${badge} — Diğer oyunculardan <strong>%${pctDiff} daha hızlı</strong> (${formatNumber(absDiff)} saat daha kısa)!` };
   }
-  const badge = pctDiff >= 30 ? "🧭 Her Köşeyi Keşfeden" : "🌿 Detaylı Tempo";
+  const badge = pctDiff >= 30 ? "<i>explore</i> Her Köşeyi Keşfeden" : "<i>eco</i> Detaylı Tempo";
   return { cls: "explorer", short: `${badge}: %${pctDiff} daha uzun (+${formatNumber(absDiff)}sa)`, html: `${badge} — Diğer oyunculardan <strong>%${pctDiff} daha uzun</strong> (+${formatNumber(absDiff)} saat fazladan keşif)!` };
 }
 
@@ -369,7 +370,7 @@ function renderHltbComparisonCard() {
   const myHours = parseFloat($("#fProgCurrent")?.value) || 0;
 
   if (!target.hours) {
-    box.innerHTML = `<div class="hltb-empty-note">⏱️ <strong>"HLTB'den Çek"</strong> ile ortalama bitirme sürelerini getir veya saatleri manuel gir; kendi sürenle diğer oyuncuları anında kıyaslayalım!</div>`;
+    box.innerHTML = `<div class="hltb-empty-note"><i>timer</i> <strong>"HLTB'den Çek"</strong> ile ortalama bitirme sürelerini getir veya saatleri manuel gir; kendi sürenle diğer oyuncuları anında kıyaslayalım!</div>`;
     return;
   }
 
@@ -380,23 +381,23 @@ function renderHltbComparisonCard() {
 
   const verdictHtml = verdict
     ? `<div class="hltb-verdict ${verdict.cls}">${verdict.html}</div>`
-    : `<div class="hltb-verdict neutral">💡 Kendi süreni <strong>📋 Genel</strong> sekmesindeki İlerleme/Süre kutusuna saat olarak yazınca kıyaslama hesaplanır.</div>`;
+    : `<div class="hltb-verdict neutral"><i>lightbulb</i> Kendi süreni <strong><i>content_copy</i> Genel</strong> sekmesindeki İlerleme/Süre kutusuna saat olarak yazınca kıyaslama hesaplanır.</div>`;
 
   box.innerHTML = `
     <div class="hltb-cmp-bars">
       <div class="hltb-bar-row">
-        <span class="hltb-bar-lbl">🎮 Senin Süren</span>
+        <span class="hltb-bar-lbl"><i>stadia_controller</i> Senin Süren</span>
         <div class="hltb-bar-track"><div class="hltb-bar-fill mine" style="width:${myPct}%"></div></div>
         <strong class="hltb-bar-val">${myHours > 0 ? `${formatNumber(myHours)} sa` : "—"}</strong>
       </div>
       <div class="hltb-bar-row">
-        <span class="hltb-bar-lbl">🌍 HLTB (${esc(target.label)})</span>
+        <span class="hltb-bar-lbl"><i>public</i> HLTB (${esc(target.label)})</span>
         <div class="hltb-bar-track"><div class="hltb-bar-fill avg" style="width:${avgPct}%"></div></div>
         <strong class="hltb-bar-val">${formatNumber(target.hours)} sa</strong>
       </div>
     </div>
     ${verdictHtml}
-    ${h.game_name || h.hltb_id ? `<div class="hltb-source-meta" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Kaynak: <strong>${esc(h.game_name || `HLTB #${h.hltb_id}`)}</strong> (${esc(h.source || "HowLongToBeat")})</span>${h.hltb_id ? `<a class="btn-ghost btn-xs" href="https://howlongtobeat.com/submit/game/${encodeURIComponent(String(h.hltb_id))}" target="_blank" rel="noopener">⏱️ HLTB'de Güncelle ↗</a>` : ""}</div>` : ""}
+    ${h.game_name || h.hltb_id ? `<div class="hltb-source-meta" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Kaynak: <strong>${esc(h.game_name || `HLTB #${h.hltb_id}`)}</strong> (${esc(h.source || "HowLongToBeat")})</span>${h.hltb_id ? `<a class="btn-ghost btn-xs" href="https://howlongtobeat.com/submit/game/${encodeURIComponent(String(h.hltb_id))}" target="_blank" rel="noopener"><i>timer</i> HLTB'de Güncelle ↗</a>` : ""}</div>` : ""}
   `;
 }
 
@@ -408,7 +409,7 @@ async function fetchHltbForModal() {
   }
   const btn = $("#btnFetchHltb");
   btn.disabled = true;
-  btn.textContent = "⏳ Çekiliyor...";
+  btn.textContent = "Çekiliyor...";
   try {
     const res = await api("/api/hltb/fetch", {
       method: "POST",
@@ -417,7 +418,7 @@ async function fetchHltbForModal() {
     if (res.found && res.best) {
       advState.hltbMatches = res.results || [res.best];
       applyHltbMatch(res.best);
-      toast(`HLTB süreleri çekildi: ${res.best.game_name} ⏱️`, "success");
+      toast(`HLTB süreleri çekildi: ${res.best.game_name} `, "success");
     } else {
       advState.hltbMatches = [];
       toast(res.message || "HLTB'de eşleşme bulunamadı; süreleri elle girebilirsin.", "info");
@@ -426,7 +427,7 @@ async function fetchHltbForModal() {
     toast("HLTB hatası: " + err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "🌐 HLTB'den Çek";
+    btn.textContent = "HLTB'den Çek";
   }
 }
 
@@ -500,10 +501,10 @@ function renderSubRatingsPane() {
     return `
       <div class="adv-sub-row is-custom">
         <div class="adv-sub-head">
-          <span class="adv-sub-label">${esc(cc.icon || "⭐")} ${esc(cc.label)}</span>
+          <span class="adv-sub-label">${iconHtml(cc.icon, "star")} ${esc(cc.label)}</span>
           <div style="display:flex;align-items:center;gap:6px">
             <span class="adv-sub-val" style="color:${col}" data-cc-val="${esc(cc.id)}">${val > 0 ? formatNumber(val) : "—"}</span>
-            <button type="button" class="btn-ghost btn-xs" data-cc-del="${esc(cc.id)}" title="Özel kriteri sil">✕</button>
+            <button type="button" class="btn-ghost btn-xs" data-cc-del="${esc(cc.id)}" title="Özel kriteri sil"><i>close</i></button>
           </div>
         </div>
         <input type="range" class="range-input adv-sub-range" min="0" max="10" step="0.5" value="${val}" data-cc-key="${esc(cc.id)}" />
@@ -520,7 +521,7 @@ function addCustomCriterionFromForm() {
     $("#advCustomCritLabel")?.focus();
     return;
   }
-  const icon = ($("#advCustomCritIcon")?.value || "⭐").trim().slice(0, 6) || "⭐";
+  const icon = ($("#advCustomCritIcon")?.value || "star").trim().slice(0, 32) || "star";
   advState.review.custom_criteria.push({
     id: `cc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
     icon,
@@ -530,7 +531,7 @@ function addCustomCriterionFromForm() {
   $("#advCustomCritLabel").value = "";
   renderSubRatingsPane();
   updateAdvTabBadges();
-  toast(`"${label}" özel kriteri eklendi ✨`, "success");
+  toast(`"${label}"özel kriteri eklendi`, "success");
 }
 
 /* -------------------- Tab 4: Boss / Mission / Region Highlights -------------------- */
@@ -561,7 +562,7 @@ function renderHighlightsPane() {
   if (favShelf) {
     if (favs.length) {
       favShelf.style.display = "flex";
-      favShelf.innerHTML = `<span class="adv-fav-shelf-lbl">🏆 En Sevdiklerim:</span>` +
+      favShelf.innerHTML = `<span class="adv-fav-shelf-lbl"><i>trophy</i> En Sevdiklerim:</span>` +
         favs.map((f) => `<span class="adv-fav-pill">★ ${esc(f.name)}${f.rating > 0 ? ` (${formatNumber(f.rating)})` : ""}</span>`).join("");
     } else {
       favShelf.style.display = "none";
@@ -586,10 +587,10 @@ function renderHighlightsPane() {
             <strong>${esc(item.name)}</strong>
             ${item.rating > 0 ? `<span class="adv-mini-score" style="color:${col};border-color:${col}55">★ ${formatNumber(item.rating)}</span>` : ""}
             ${item.difficulty ? `<span class="adv-mini-tag">${esc(item.difficulty)}</span>` : ""}
-            ${item.attempts > 0 ? `<span class="adv-mini-tag">💀 ${item.attempts} deneme</span>` : ""}
+            ${item.attempts > 0 ? `<span class="adv-mini-tag"><i>skull</i> ${item.attempts} deneme</span>` : ""}
           </div>
           <div class="adv-item-actions">
-            <button type="button" class="btn-ghost btn-xs" data-hl-edit="${esc(item.id)}" title="Düzenle">✏️</button>
+            <button type="button" class="btn-ghost btn-xs" data-hl-edit="${esc(item.id)}" title="Düzenle"><i>edit</i></button>
             <button type="button" class="btn-ghost btn-xs" data-hl-del="${esc(item.id)}" title="Sil">✕</button>
           </div>
         </div>
@@ -655,12 +656,12 @@ function renderSoundtracksPane() {
       <div class="adv-item-head">
         <div class="adv-item-title-wrap">
           <button type="button" class="adv-star-btn ${tr.favorite ? "lit" : ""}" data-ost-fav="${esc(tr.id)}" title="Favori OST">★</button>
-          <span class="adv-ost-icon">🎵</span>
+          <span class="adv-ost-icon"><i>music_note</i></span>
           <strong>${esc(tr.title)}</strong>
         </div>
         <div class="adv-item-actions">
-          ${tr.url ? `<button type="button" class="btn-secondary btn-xs" data-ost-open="${esc(tr.url)}" title="${esc(tr.url)}">▶ Dinle ↗</button>` : ""}
-          <button type="button" class="btn-ghost btn-xs" data-ost-edit="${esc(tr.id)}" title="Düzenle">✏️</button>
+          ${tr.url ? `<button type="button" class="btn-secondary btn-xs" data-ost-open="${esc(tr.url)}" title="${esc(tr.url)}"><i>play_arrow</i> Dinle ↗</button>` : ""}
+          <button type="button" class="btn-ghost btn-xs" data-ost-edit="${esc(tr.id)}" title="Düzenle"><i>edit</i></button>
           <button type="button" class="btn-ghost btn-xs" data-ost-del="${esc(tr.id)}" title="Sil">✕</button>
         </div>
       </div>
@@ -716,7 +717,7 @@ async function resolveYoutubeTitleForOst() {
   }
   const btn = $("#btnAdvOstYtFetch");
   btn.disabled = true;
-  btn.textContent = "⏳";
+  btn.textContent = "";
   try {
     const res = await api("/api/youtube/resolve", {
       method: "POST",
@@ -724,12 +725,12 @@ async function resolveYoutubeTitleForOst() {
     });
     if (res.title) $("#advOstTitle").value = res.title;
     if (res.source_url) $("#advOstUrl").value = res.source_url;
-    toast("YouTube müzik başlığı çekildi 🎵", "success");
+    toast("YouTube müzik başlığı çekildi", "success");
   } catch (err) {
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "⚡ Ad Çek";
+    btn.textContent = "Ad Çek";
   }
 }
 
@@ -751,10 +752,10 @@ async function exportGameReviewCardPng() {
   const bars = [];
   for (const c of GAME_SUB_CRITERIA) {
     const v = Number(review.sub_ratings?.[c.key]) || 0;
-    if (v > 0) bars.push({ label: `${c.icon} ${c.label}`, score: v });
+    if (v > 0) bars.push({ label: c.label, score: v });
   }
   for (const cc of review.custom_criteria || []) {
-    if ((Number(cc.score) || 0) > 0) bars.push({ label: `${cc.icon || "⭐"} ${cc.label}`, score: Number(cc.score) });
+    if ((Number(cc.score) || 0) > 0) bars.push({ label: cc.label, score: Number(cc.score) });
   }
 
   const favHighlights = (review.highlights || []).filter((x) => x.favorite).slice(0, 3);
@@ -763,7 +764,7 @@ async function exportGameReviewCardPng() {
   const shownOsts = favOsts.length ? favOsts : (review.soundtracks || []).slice(0, 2);
 
   const btn = $("#btnExportGameReviewPng");
-  if (btn) { btn.disabled = true; btn.textContent = "⏳ Hazırlanıyor..."; }
+  if (btn) { btn.disabled = true; btn.textContent = "Hazırlanıyor..."; }
 
   try {
     const coverImg = coverUrl ? await loadImageForCanvas(resolveCoverSrc(coverUrl)) : null;
@@ -826,7 +827,7 @@ async function exportGameReviewCardPng() {
       ctx.font = "700 40px 'Segoe UI Emoji', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("🎮", cx + cw / 2, cy + ch / 2);
+      ctx.fillText("", cx + cw / 2, cy + ch / 2);
       ctx.textAlign = "left";
     }
     ctx.restore();
@@ -836,7 +837,7 @@ async function exportGameReviewCardPng() {
     ctx.textBaseline = "top";
     ctx.fillStyle = "#38bdf8";
     ctx.font = "800 13px 'Segoe UI', sans-serif";
-    ctx.fillText("🎮 OYUN İNCELEME KARTI", tx, cy + 2);
+    ctx.fillText("OYUN İNCELEME KARTI", tx, cy + 2);
 
     ctx.fillStyle = "#f8fafc";
     ctx.font = "900 30px 'Segoe UI', sans-serif";
@@ -844,11 +845,11 @@ async function exportGameReviewCardPng() {
     ctx.fillText(tShow, tx, cy + 26);
 
     const metaBits = [];
-    if (platform) metaBits.push(`💻 ${platform}`);
-    if (myHours > 0) metaBits.push(`⏱️ ${formatNumber(myHours)} saat`);
-    if (prof.difficulty) metaBits.push(`🛡️ ${prof.difficulty}`);
-    if (prof.completion_type) metaBits.push(`🏁 ${prof.completion_type}`);
-    if (prof.dlc_included) metaBits.push("🧩 DLC Dahil");
+    if (platform) metaBits.push(` ${platform}`);
+    if (myHours > 0) metaBits.push(` ${formatNumber(myHours)} saat`);
+    if (prof.difficulty) metaBits.push(` ${prof.difficulty}`);
+    if (prof.completion_type) metaBits.push(` ${prof.completion_type}`);
+    if (prof.dlc_included) metaBits.push("DLC Dahil");
     ctx.fillStyle = "#cbd5e1";
     ctx.font = "600 14px 'Segoe UI', sans-serif";
     ctx.fillText(metaBits.join("   ·   ") || "Kişisel Oyun İncelemesi", tx, cy + 72);
@@ -907,14 +908,14 @@ async function exportGameReviewCardPng() {
 
       ctx.fillStyle = "#f8fafc";
       ctx.font = "800 14px 'Segoe UI', sans-serif";
-      ctx.fillText(`⏱️ HOWLONGTOBEAT KIYASLAMASI (${hTarget.label})`, PAD + 18, y + 14);
+      ctx.fillText(`HOWLONGTOBEAT KIYASLAMASI (${hTarget.label})`, PAD + 18, y + 14);
 
       const maxH = Math.max(myHours, hTarget.hours, 1);
       const trackX = PAD + 190, trackW = W - PAD * 2 - 280;
       // Mine
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "600 12.5px 'Segoe UI', sans-serif";
-      ctx.fillText("🎮 Senin Süren", PAD + 18, y + 40);
+      ctx.fillText("Senin Süren", PAD + 18, y + 40);
       drawRoundedRect(ctx, trackX, y + 43, trackW, 10, 5);
       ctx.fillStyle = "rgba(148,163,184,0.16)";
       ctx.fill();
@@ -928,7 +929,7 @@ async function exportGameReviewCardPng() {
       // Avg
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "600 12.5px 'Segoe UI', sans-serif";
-      ctx.fillText("🌍 Oyuncu Ort.", PAD + 18, y + 64);
+      ctx.fillText("Oyuncu Ort.", PAD + 18, y + 64);
       drawRoundedRect(ctx, trackX, y + 67, trackW, 10, 5);
       ctx.fillStyle = "rgba(148,163,184,0.16)";
       ctx.fill();
@@ -961,7 +962,7 @@ async function exportGameReviewCardPng() {
       const srStats = computeSubRatingStats();
       ctx.fillStyle = "#f8fafc";
       ctx.font = "800 14px 'Segoe UI', sans-serif";
-      ctx.fillText(`🎨 ALT PUAN DAĞILIMI (Ort: ★ ${formatNumber(srStats.avg)})`, PAD + 18, y + 14);
+      ctx.fillText(`ALT PUAN DAĞILIMI (Ort: ★ ${formatNumber(srStats.avg)})`, PAD + 18, y + 14);
 
       const colW = (W - PAD * 2 - 56) / 2;
       bars.forEach((b, idx) => {
@@ -1002,7 +1003,7 @@ async function exportGameReviewCardPng() {
 
       ctx.fillStyle = "#fde047";
       ctx.font = "800 13.5px 'Segoe UI', sans-serif";
-      ctx.fillText("⚔️ ÖNE ÇIKAN BOSS / BÖLÜMLER", PAD + 16, y + 14);
+      ctx.fillText("ÖNE ÇIKAN BOSS / BÖLÜMLER", PAD + 16, y + 14);
       shownHighlights.forEach((hl, i) => {
         const hy = y + 44 + i * 32;
         ctx.fillStyle = "#f8fafc";
@@ -1026,12 +1027,12 @@ async function exportGameReviewCardPng() {
 
       ctx.fillStyle = "#d8b4fe";
       ctx.font = "800 13.5px 'Segoe UI', sans-serif";
-      ctx.fillText("🎵 EN SEVDİĞİM MÜZİKLER (OST)", rx + 16, y + 14);
+      ctx.fillText("EN SEVDİĞİM MÜZİKLER (OST)", rx + 16, y + 14);
       shownOsts.forEach((tr, i) => {
         const oy = y + 44 + i * 32;
         ctx.fillStyle = "#f8fafc";
         ctx.font = "700 13px 'Segoe UI', sans-serif";
-        const txt = `${tr.favorite ? "★ " : "🎵 "}${tr.title}`;
+        const txt = `${tr.favorite ?"★ " : " "}${tr.title}`;
         ctx.fillText(txt.length > 52 ? txt.slice(0, 50) + "…" : txt, rx + 16, oy);
       });
       if (!shownOsts.length) {
@@ -1051,11 +1052,11 @@ async function exportGameReviewCardPng() {
     a.download = `inceleme-${slug}.png`;
     a.href = canvas.toDataURL("image/png");
     a.click();
-    toast("Oyun inceleme kartı PNG olarak indirildi 📸", "success");
+    toast("Oyun inceleme kartı PNG olarak indirildi", "success");
   } catch (err) {
     toast("PNG oluşturulamadı: " + err.message, "error");
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = "📸 İnceleme Kartı (PNG)"; }
+    if (btn) { btn.disabled = false; btn.textContent = "İnceleme Kartı (PNG)"; }
   }
 }
 
@@ -1095,7 +1096,7 @@ export function bindAdvancedReviewEvents(onApplyMainRating) {
       return;
     }
     $("#fProgTotal").value = target.hours;
-    toast(`Toplam süre ${formatNumber(target.hours)} saat olarak ayarlandı ⏱️`, "success");
+    toast(`Toplam süre ${formatNumber(target.hours)} saat olarak ayarlandı`, "success");
   });
 
   for (const [sel, field] of [
@@ -1181,7 +1182,7 @@ export function bindAdvancedReviewEvents(onApplyMainRating) {
     if (!stats.count) return;
     const snapped = Math.round(stats.avg * 2) / 2;
     if (typeof onApplyMainRating === "function") onApplyMainRating(snapped);
-    toast(`Alt puan ortalaması (★ ${formatNumber(snapped)}) ana puana uygulandı ✨`, "success");
+    toast(`Alt puan ortalaması (★ ${formatNumber(snapped)}) ana puana uygulandı`, "success");
   });
 
   $("#btnClearSubRatings")?.addEventListener("click", () => {
@@ -1218,7 +1219,7 @@ export function bindAdvancedReviewEvents(onApplyMainRating) {
       $("#advHlAttempts").value = it.attempts > 0 ? it.attempts : "";
       $("#advHlFav").checked = Boolean(it.favorite);
       $("#advHlComment").value = it.comment || "";
-      $("#btnAdvAddHighlight").textContent = "💾 Güncelle";
+      $("#btnAdvAddHighlight").textContent = "Güncelle";
       $("#advHlName").focus();
       return;
     }
@@ -1254,7 +1255,7 @@ export function bindAdvancedReviewEvents(onApplyMainRating) {
       $("#advOstUrl").value = tr.url || "";
       $("#advOstNote").value = tr.note || "";
       $("#advOstFav").checked = Boolean(tr.favorite);
-      $("#btnAdvAddOst").textContent = "💾 Güncelle";
+      $("#btnAdvAddOst").textContent = "Güncelle";
       $("#advOstTitle").focus();
       return;
     }

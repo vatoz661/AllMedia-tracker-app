@@ -1,0 +1,404 @@
+  <div class="modal-backdrop" id="entryModal" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <div class="entry-modal-head-left">
+          <h2 id="modalTitle">Yeni Kayıt Ekle</h2>
+          <div class="entry-mode-switch" id="entryModeSwitch" role="tablist" title="Gelişmiş modda içeriği daha da detaylı düzenlemenizi sağlayacak menüler eklenir">
+            <button type="button" class="ems-btn active" data-entry-mode="basic"><i>bolt</i> Basit Mod</button>
+            <button type="button" class="ems-btn" data-entry-mode="advanced">
+              <i>biotech</i> Gelişmiş Mod <span class="ems-dot" id="advDataDot" style="display:none" title="Bu kayıtta gelişmiş inceleme verisi var"></span>
+            </button>
+          </div>
+        </div>
+        <button class="icon-btn" id="btnCloseModal" title="Kapat (Esc)"><i>close</i></button>
+      </div>
+
+      <form id="entryForm" class="modal-body">
+        <input type="hidden" id="fId" />
+
+        <!-- Category Selector Chips -->
+        <div class="form-group">
+          <label>Kategori</label>
+          <div class="category-picker" id="categoryPicker">
+            <button type="button" class="cat-chip active" data-cat="game"><i>stadia_controller</i> Oyun</button>
+            <button type="button" class="cat-chip" data-cat="movie"><i>movie</i> Film</button>
+            <button type="button" class="cat-chip" data-cat="series"><i>tv</i> Dizi</button>
+            <button type="button" class="cat-chip" data-cat="anime"><i>okonomiyaki</i> Anime</button>
+            <button type="button" class="cat-chip" data-cat="manga"><i>comic_bubble</i> Manga</button>
+            <button type="button" class="cat-chip" data-cat="book"><i>book_2</i> Kitap</button>
+          </div>
+        </div>
+
+        <!-- Online Auto-Search Strip -->
+        <div class="online-search-box">
+          <div class="online-search-row">
+            <input type="text" id="onlineSearchInput" class="text-input" placeholder="İsim yazıp internetten otomatik kapak, bilgi &amp; çıkış tarihi bul..." />
+            <button type="button" class="btn-secondary" id="btnOnlineSearch"><i>travel_explore</i> İnternetten Bul</button>
+          </div>
+          <div class="online-results" id="onlineResults"></div>
+          <div class="alt-covers-panel" id="altCoversPanel" style="display:none">
+            <div class="alt-covers-head">
+              <span id="altCoversTitle">Alternatif Dikey Kapaklar</span>
+              <button type="button" class="btn-ghost btn-xs" id="btnCloseAltCovers"><i>close</i> Kapat</button>
+            </div>
+            <div class="alt-covers-grid" id="altCoversGrid"></div>
+          </div>
+        </div>
+
+        <div class="modal-two-col">
+          <!-- Left: Cover Art -->
+          <div class="cover-editor">
+            <div class="cover-preview-box" id="coverPreviewBox">
+              <div class="cover-placeholder" id="coverPlaceholder">
+                <i class="cover-ph-icon">stadia_controller</i>
+                <span>Kapak Yok<br/><small>Otomatik afiş oluşur</small></span>
+              </div>
+              <img id="coverPreviewImg" alt="Kapak önizleme" style="display:none" />
+            </div>
+
+            <div class="cover-controls">
+              <label class="btn-secondary btn-sm file-btn full-w">
+                PC'den Görsel Seç
+                <input type="file" id="fCoverFile" accept="image/*" hidden />
+              </label>
+              <button type="button" class="btn-secondary btn-sm full-w" id="btnAltCovers" title="Steam 2x, SteamGridDB, Wikipedia ve diğer kaynaklardan alternatif dikey kapak seç">
+                Alternatif Kapak Seç
+              </button>
+              <input type="text" id="fCoverUrl" class="text-input text-sm" placeholder="veya görsel URL yapıştır..." />
+              <button type="button" class="btn-ghost btn-xs" id="btnClearCover">Kapağı Kaldır</button>
+            </div>
+
+            <!-- Sticky Game Review Mini-Summary & PNG Export (Visible only in Game Advanced Mode) -->
+            <div class="adv-left-summary" id="advLeftSummaryBox" style="display:none">
+              <div class="adv-left-sum-title"><i>lab_panel</i> İnceleme Özeti</div>
+              <div class="adv-left-sum-chips" id="advLeftSummaryStats"></div>
+              <button type="button" class="btn-primary btn-xs full-w" id="btnExportGameReviewPng"><i>photo_prints</i> İnceleme Kartı (PNG)</button>
+            </div>
+          </div>
+
+          <!-- Right: Single-Screen Stage (Tabs in Game Advanced Mode, Clean Form in Basic Mode) -->
+          <div class="entry-right-stage" id="entryRightStage">
+            <div class="adv-tabs-bar" id="advReviewTabs" style="display:none">
+              <button type="button" class="adv-tab active" data-adv-tab="general"><i>description</i> Genel</button>
+              <button type="button" class="adv-tab" data-adv-tab="hltb">
+                <i>hourglass_bottom</i> HLTB &amp; Profil <span class="adv-tab-badge" id="advBadgeHltb" style="display:none"></span>
+              </button>
+              <button type="button" class="adv-tab" data-adv-tab="subratings">
+                <i>hotel_class</i> Alt Puanlar <span class="adv-tab-badge" id="advBadgeSubratings" style="display:none"></span>
+              </button>
+              <button type="button" class="adv-tab" data-adv-tab="highlights">
+                <i>skull</i> Boss &amp; Bölüm <span class="adv-tab-badge" id="advBadgeHighlights" style="display:none"></span>
+              </button>
+              <button type="button" class="adv-tab" data-adv-tab="soundtracks">
+                <i>music_note</i> Müzikler <span class="adv-tab-badge" id="advBadgeOst" style="display:none"></span>
+              </button>
+            </div>
+
+            <div class="form-fields" id="entryBasicFields">
+            <div class="form-group">
+              <label for="fTitle">İsim *</label>
+              <input type="text" id="fTitle" class="text-input" required placeholder="Örn: Baldur's Gate 3, Interstellar, Berserk..." />
+              <div class="modal-se-strip" id="modalSearchStrip"></div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <!-- TODO: remake all dropdowns with popover API to be more stylistic-->
+                <label for="fStatus">Durum</label>
+                <select id="fStatus" class="select-input">
+                  <option value="in_progress">Devam Ediyor</option>
+                  <option value="completed">Bitirdim</option>
+                  <option value="planned">Planlıyorum</option>
+                  <option value="on_hold">Beklemede</option>
+                  <option value="dropped">Bıraktım</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="fPlatform" id="labelPlatform">Platform</label>
+                <input type="text" id="fPlatform" class="text-input" placeholder="PC, PS5, Steam..." />
+                <div class="quick-tag-chips" id="entryPlatformChips"></div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-with-action">
+                <label for="fTags"><i>sell</i> Türler / Etiketler</label>
+              </div>
+              <div class="online-search-row">
+                <input type="text" id="fTags" class="text-input" placeholder="Örn: Aksiyon, Simülasyon, RPG, Uçuş... (virgülle ayır)" />
+                <button type="button" class="btn-secondary btn-sm" id="btnFetchGenres" title="Türleri internetten otomatik çek"><i>arrow_cool_down</i> Çek</button>
+              </div>
+              <div class="quick-tag-chips" id="entryGenreChips"></div>
+            </div>
+
+            <div class="form-group" id="fPriorityGroup" style="display:none">
+              <label>Bekleme Heyecanı / Önceliği</label>
+              <div class="prio-picker" id="entryPriorityPicker">
+                <button type="button" class="prio-chip prio-high" data-entry-prio="high"><i>crisis_alert</i> Çok Bekliyorum</button>
+                <button type="button" class="prio-chip prio-medium active" data-entry-prio="medium"><i>notification_important</i> İlgimi Çekiyor</button>
+                <button type="button" class="prio-chip prio-low" data-entry-prio="low"><i>notifications_active</i> Belki Bakarım</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-with-action">
+                <label for="fReleaseDate"><i>event</i> Çıkış Tarihi</label>
+                <span class="release-pretty-tag" id="releaseDatePretty" style="font-size:11.5px;color:#7dd3fc;font-weight:700"></span>
+              </div>
+              <div class="online-search-row">
+                <input type="text" id="fReleaseDate" class="text-input" placeholder="YYYY-AA-GG, YYYY-AA veya sadece yıl (örn: 2022-02-25 veya 1965)" />
+                <button type="button" class="btn-secondary btn-sm" id="btnFetchReleaseDate" title="Eserin genel çıkış tarihini internetten çek"><i>arrow_cool_down</i> Çek</button>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-with-action">
+                  <label for="fStartDate">Başlangıç Tarihi</label>
+                  <button type="button" class="link-btn" data-today="fStartDate">Bugün</button>
+                </div>
+                <input type="date" id="fStartDate" class="text-input" />
+              </div>
+              <div class="form-group">
+                <div class="label-with-action">
+                  <label for="fEndDate">Bitiş Tarihi</label>
+                  <button type="button" class="link-btn" data-today="fEndDate">Bugün</button>
+                </div>
+                <input type="date" id="fEndDate" class="text-input" />
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label for="fProgCurrent">İlerleme / Süre</label>
+                <input type="number" id="fProgCurrent" class="text-input" min="0" step="0.5" placeholder="0" />
+              </div>
+              <div class="form-group">
+                <label for="fProgTotal">Toplam (Ops.)</label>
+                <input type="number" id="fProgTotal" class="text-input" min="0" step="0.5" placeholder="0" />
+              </div>
+              <div class="form-group">
+                <label for="fProgUnit">Birim</label>
+                <input type="text" id="fProgUnit" class="text-input" placeholder="saat" />
+              </div>
+            </div>
+
+            <div class="form-row-2 align-center">
+              <div class="form-group">
+                <div class="label-with-action">
+                  <label for="fRating">Puan (0 - 10)</label>
+                  <span class="rating-display" id="ratingValueDisplay">Puansız</span>
+                </div>
+                <input type="range" id="fRating" min="0" max="10" step="0.5" value="0" class="range-input" />
+              </div>
+              <div class="form-group">
+                <label>&nbsp;</label>
+                <label class="checkbox-pill">
+                  <input type="checkbox" id="fFavorite" />
+                  <span><i>favorite</i> Favorilerime Ekle</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="synopsis-box" id="synopsisBox">
+                <div class="synopsis-head">
+                  <div class="synopsis-head-left">
+                    <span class="synopsis-label"><i>summarize</i> Özet</span>
+                    <span class="synopsis-source-pill" id="synopsisSourcePill" style="display:none"></span>
+                  </div>
+                  <div class="synopsis-head-actions">
+                    <button type="button" class="btn-ghost btn-xs" id="btnToggleSynopsisLang" style="display:none" title="Orijinal İngilizce ve Türkçe çeviri arasında geç"><i>translate</i> Orijinal</button>
+                    <button type="button" class="btn-secondary btn-xs" id="btnFetchSynopsis" title="Kapağa ve notlara dokunmadan sadece hikaye özetini çek"><i>arrow_cool_down</i> Çek</button>
+                    <button type="button" class="btn-ghost btn-xs" id="btnEditSynopsis" title="Özeti düzenle"><i>edit_line</i> Düzenle</button>
+                  </div>
+                </div>
+                <div class="synopsis-read-wrap" id="synopsisReadWrap">
+                  <p class="synopsis-text clamped" id="synopsisText"></p>
+                  <button type="button" class="link-btn synopsis-expand-btn" id="btnExpandSynopsis" style="display:none">Devamını Oku ▾</button>
+                </div>
+                <div class="synopsis-edit-wrap" id="synopsisEditWrap" style="display:none">
+                  <textarea id="fSynopsis" class="textarea-input" rows="4" placeholder="Hikaye özetini buraya yazabilir veya yukarıdan 'Çek' ile internetten getirebilirsin..."></textarea>
+                  <div class="synopsis-edit-bar">
+                    <button type="button" class="btn-ghost btn-xs" id="btnClearSynopsis">Temizle</button>
+                    <button type="button" class="btn-secondary btn-xs" id="btnDoneEditSynopsis"><i>done</i> Tamam</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="fNotes">Notlar</label>
+              <textarea id="fNotes" class="textarea-input" rows="3" placeholder="İçerik hakkındaki notlarınız..."></textarea>
+            </div>
+            </div>
+
+            <!-- Pane 2: HowLongToBeat + Play Profile -->
+            <div class="adv-pane" data-adv-pane="hltb">
+              <div class="adv-section-card">
+                <div class="adv-pane-top">
+                  <div>
+                    <strong><i>compare_arrows</i> Kıyaslama</strong>
+                    <p class="panel-sub">HowLongToBeat üzerinden ortalama süreleri kendi sürenle kıyasla.</p>
+                  </div>
+                  <div class="adv-pane-actions">
+                    <button type="button" class="btn-primary btn-xs" id="btnFetchHltb"><i>arrow_cool_down</i> Çek</button>
+                    <button type="button" class="btn-secondary btn-xs" id="btnApplyHltbTotal" title="Seçili HLTB ortalamasını Genel sekmesindeki Toplam alana yaz"><i>timer_arrow_down</i> Toplam'a Aktar</button>
+                    <button type="button" class="btn-ghost btn-xs" id="btnOpenHltbSite">HLTB ↗</button>
+                  </div>
+                </div>
+
+                <div class="hltb-matches-bar" id="hltbMatchesBar" style="display:none"></div>
+
+                <div class="hltb-inputs-grid">
+                  <label class="hltb-num-field">
+                    <span><i>nearby</i> Ana Hikaye (saat)</span>
+                    <input type="number" id="hltbMainInput" class="text-input text-sm" min="0" max="10000" step="0.5" placeholder="Örn: 59.5" />
+                  </label>
+                  <label class="hltb-num-field">
+                    <span><i>hov</i> Ana + Yan (saat)</span>
+                    <input type="number" id="hltbExtraInput" class="text-input text-sm" min="0" max="10000" step="0.5" placeholder="Örn: 100" />
+                  </label>
+                  <label class="hltb-num-field">
+                    <span><i>rewarded_ads</i> %100 Bitirme (saat)</span>
+                    <input type="number" id="hltbCompInput" class="text-input text-sm" min="0" max="10000" step="0.5" placeholder="Örn: 134" />
+                  </label>
+                </div>
+
+                <div class="hltb-style-row">
+                  <span class="hltb-style-lbl">Kıyaslama tarzı:</span>
+                  <div class="hltb-style-pills" id="hltbPlaystylePills">
+                    <button type="button" class="pill" data-hltb-style="main"><i>nearby</i> Ana Hikaye</button>
+                    <button type="button" class="pill active" data-hltb-style="main_extra"><i>hov</i> Ana + Yan</button>
+                    <button type="button" class="pill" data-hltb-style="completionist"><i>rewarded_ads</i> %100</button>
+                  </div>
+                </div>
+
+                <div class="hltb-compare-box" id="hltbCompareBox"></div>
+              </div>
+
+              <!-- Game Play Profile -->
+              <div class="adv-section-card">
+                <strong style="font-size:13px"><i>stadia_controller</i> Oynanış</strong>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="advProfDifficulty">Seçtiğim Zorluk</label>
+                    <select id="advProfDifficulty" class="select-input text-sm">
+                      <option value="">— Seçilmedi —</option>
+                      <option value="Hikaye / Kolay">Hikaye / Kolay</option>
+                      <option value="Normal">Normal</option>
+                      <option value="Zor">Zor</option>
+                      <option value="Çok Zor / Kabus">Çok Zor</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="advProfCompletion">Bitirme Şekli</label>
+                    <select id="advProfCompletion" class="select-input text-sm">
+                      <option value="">— Seçilmedi —</option>
+                      <option value="Ana Hikaye">Ana Hikaye</option>
+                      <option value="Ana + Yan Görevler">Ana + Yan Görevler</option>
+                      <option value="%100 / Platin">%100 / Platin</option>
+                      <option value="Sonsuz / Multiplayer">Sonsuz / Multiplayer</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="adv-add-bottom">
+                  <label class="w-inline-check" style="white-space:nowrap">
+                    <input type="checkbox" id="advProfDlc" />
+                    <span><i>extension</i> DLC / Ek Paket Dahil Oynadım</span>
+                  </label>
+                  <input type="text" id="advProfDlcNote" class="text-input text-sm grow" placeholder="DLC adı (örn: Shadow of the Erdtree, Phantom Liberty...)" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Pane 3: Sub-Ratings + Custom Criteria -->
+            <div class="adv-pane" data-adv-pane="subratings">
+              <div class="adv-pane-top">
+                <div id="advSubAvgDisplay">Alt puan ortalaması burada görünür</div>
+                <div class="adv-pane-actions">
+                  <button type="button" class="btn-primary btn-xs" id="btnApplySubAvg" disabled><i>avg_time</i> Ortalamayı Ana Puana Uygula</button>
+                  <button type="button" class="btn-ghost btn-xs" id="btnClearSubRatings"><i>reset_settings</i> Sıfırla</button>
+                </div>
+              </div>
+              <div class="adv-sub-grid" id="advSubRatingsGrid"></div>
+
+              <div class="adv-custom-crit-bar">
+                <input type="text" id="advCustomCritIcon" class="text-input text-sm" style="width:52px;text-align:center" value="⭐" maxlength="6" title="İkon" />
+                <input type="text" id="advCustomCritLabel" class="text-input text-sm grow" placeholder="Özel kriter ekle (Örn: Co-op, Mod Desteği, Tekrar Oynanabilirlik)..." maxlength="50" />
+                <button type="button" class="btn-secondary btn-xs" id="btnAddCustomCriterion">+ Kriter Ekle</button>
+              </div>
+            </div>
+
+            <!-- Pane 4: Boss / Mission / Region Highlights -->
+            <div class="adv-pane" data-adv-pane="highlights">
+              <div class="adv-struct-row">
+                <span class="hltb-style-lbl">Oyun Yapısı:</span>
+                <div class="quick-tag-chips" id="advStructureModes"></div>
+              </div>
+
+              <div class="adv-fav-shelf" id="advHlFavShelf" style="display:none"></div>
+
+              <div class="adv-add-card">
+                <div class="adv-add-grid-hl">
+                  <input type="text" id="advHlName" class="text-input text-sm" placeholder="Örn: Malenia, Görev 12..." />
+                  <input type="number" id="advHlRating" class="text-input text-sm" min="0" max="10" step="0.5" placeholder="Puan (0-10)" />
+                  <select id="advHlDifficulty" class="select-input text-sm"></select>
+                  <div id="advHlAttemptsWrap" style="display:flex">
+                    <input type="number" id="advHlAttempts" class="text-input text-sm" min="0" max="99999" placeholder="Deneme (ops.)" />
+                  </div>
+                </div>
+                <div class="adv-add-bottom">
+                  <input type="text" id="advHlComment" class="text-input text-sm grow" placeholder="Bu boss / bölüm hakkındaki yorumun (opsiyonel)..." />
+                  <label class="w-inline-check" style="white-space:nowrap">
+                    <input type="checkbox" id="advHlFav" />
+                    <span><i>star</i> Favori</span>
+                  </label>
+                  <button type="button" class="btn-secondary btn-sm" id="btnAdvAddHighlight"><i>add</i> Ekle</button>
+                </div>
+              </div>
+
+              <div class="adv-items-list" id="advHighlightsList"></div>
+            </div>
+
+            <!-- Pane 5: Game Soundtracks (OST) -->
+            <div class="adv-pane" data-adv-pane="soundtracks">
+              <div class="adv-add-card">
+                <div class="adv-ost-grid">
+                  <input type="text" id="advOstTitle" class="text-input text-sm" placeholder="Müzik / OST adı (Örn: The Final Battle, Daredevil...)" />
+                  <div class="online-search-row">
+                    <input type="url" id="advOstUrl" class="text-input text-sm grow" placeholder="YouTube / Spotify linki (opsiyonel)..." />
+                    <button type="button" class="btn-secondary btn-xs" id="btnAdvOstYtFetch" title="YouTube linkinden şarkı adını otomatik çek"><i>arrow_cool_down</i> Çek</button>
+                  </div>
+                </div>
+                <div class="adv-add-bottom">
+                  <input type="text" id="advOstNote" class="text-input text-sm grow" placeholder="Kısa not (örn: 2. fazda koro girince efsane...)" />
+                  <label class="w-inline-check" style="white-space:nowrap">
+                    <input type="checkbox" id="advOstFav" checked />
+                    <span><i>favorite</i> Favori</span>
+                  </label>
+                  <button type="button" class="btn-secondary btn-sm" id="btnAdvAddOst"><i>add</i> Müzik Ekle</button>
+                </div>
+              </div>
+
+              <div class="adv-items-list" id="advSoundtracksList"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-danger-outline" id="btnDeleteEntry" style="display:none"><i>delete</i> Sil</button>
+            <button type="button" class="btn-secondary" id="btnOpenEpisodesFromEntry" style="display:none"><i>analytics</i> Bölümleri Puanla</button>
+            <span id="entryModalPluginActions" style="display:inline-flex;gap:8px;flex-wrap:wrap"></span>
+          </div>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" id="btnCancelModal">Vazgeç</button>
+            <button type="submit" class="btn-primary" id="btnSaveEntry"><i>save</i> Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CALENDAR EVENT / RELEASE REMINDER MODAL -->

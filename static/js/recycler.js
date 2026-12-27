@@ -201,6 +201,7 @@ export class GridRecyclerView {
   }
 
   invalidateMeasurement() {
+    this.columns = 0;
     this.measuredHeight = false;
     this.lastRangeKey = "";
     if (this.active && this.items.length) {
@@ -359,6 +360,7 @@ export class GridRecyclerView {
 export class TableRecyclerView {
   constructor(hostEl, options = {}) {
     this.host = hostEl;
+    this.colgroupHtml = options.colgroupHtml || "";
     this.headerHtml = options.headerHtml || "";
     this.colSpan = Number(options.colSpan) || 8;
     this.rowHeight = Number(options.rowHeight) || 64;
@@ -371,6 +373,8 @@ export class TableRecyclerView {
     this.measured = false;
     this.lastRangeKey = "";
     this.rafId = 0;
+    this._ro = null;
+    this._lastWidth = 0;
 
     this._onScroll = () => this.scheduleUpdate();
     this._onResize = () => {
@@ -385,6 +389,7 @@ export class TableRecyclerView {
     this.host.className = "media-table-wrap";
     this.host.innerHTML = `
       <table class="media-table">
+        ${this.colgroupHtml}
         <thead>${this.headerHtml}</thead>
         <tbody class="rv-table-body"></tbody>
       </table>`;
@@ -396,6 +401,19 @@ export class TableRecyclerView {
     this.active = true;
     window.addEventListener("scroll", this._onScroll, { passive: true });
     window.addEventListener("resize", this._onResize, { passive: true });
+    if (typeof ResizeObserver !== "undefined" && !this._ro) {
+      this._ro = new ResizeObserver(() => {
+        if (!this.active) return;
+        const w = Math.round(this.host.clientWidth || 0);
+        if (w > 0 && Math.abs(w - this._lastWidth) > 24) {
+          this._lastWidth = w;
+          this.measured = false;
+          this.lastRangeKey = "";
+          this.scheduleUpdate();
+        }
+      });
+      this._ro.observe(this.host);
+    }
   }
 
   _detach() {
@@ -403,6 +421,10 @@ export class TableRecyclerView {
     this.active = false;
     window.removeEventListener("scroll", this._onScroll);
     window.removeEventListener("resize", this._onResize);
+    if (this._ro) {
+      this._ro.disconnect();
+      this._ro = null;
+    }
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;

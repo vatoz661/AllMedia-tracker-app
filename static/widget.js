@@ -6,18 +6,18 @@
   "use strict";
 
   const CATEGORIES = {
-    game:   { label: "Oyunlar",  singular: "Oyun",  icon: "🎮", color: "#38bdf8", grad: ["#0284c7", "#312e81"] },
-    movie:  { label: "Filmler",  singular: "Film",  icon: "🎬", color: "#f43f5e", grad: ["#e11d48", "#4c1d95"] },
-    series: { label: "Diziler",  singular: "Dizi",  icon: "📺", color: "#a855f7", grad: ["#9333ea", "#1e3a8a"] },
-    anime:  { label: "Animeler", singular: "Anime", icon: "🌸", color: "#ec4899", grad: ["#db2777", "#3b0764"] },
-    manga:  { label: "Mangalar", singular: "Manga", icon: "🗯️", color: "#f59e0b", grad: ["#d97706", "#7c2d12"] },
-    book:   { label: "Kitaplar", singular: "Kitap", icon: "📚", color: "#10b981", grad: ["#059669", "#064e3b"] },
+    game:   { label: "Oyunlar",  singular: "Oyun",  icon: "<i>stadia_controller</i>", color: "#38bdf8", grad: ["#0284c7", "#312e81"] },
+    movie:  { label: "Filmler",  singular: "Film",  icon: "<i>movie</i>",             color: "#f43f5e", grad: ["#e11d48", "#4c1d95"] },
+    series: { label: "Diziler",  singular: "Dizi",  icon: "<i>tv</i>",                color: "#a855f7", grad: ["#9333ea", "#1e3a8a"] },
+    anime:  { label: "Animeler", singular: "Anime", icon: "<i>auto_awesome</i>",      color: "#ec4899", grad: ["#db2777", "#3b0764"] },
+    manga:  { label: "Mangalar", singular: "Manga", icon: "<i>comic_bubble</i>",      color: "#f59e0b", grad: ["#d97706", "#7c2d12"] },
+    book:   { label: "Kitaplar", singular: "Kitap", icon: "<i>book_2</i>",            color: "#10b981", grad: ["#059669", "#064e3b"] },
   };
 
   const PRIORITY_META = {
-    high:   { label: "Çok Beklenen", icon: "🔥", rank: 3 },
-    medium: { label: "İlgimi Çekiyor", icon: "⭐", rank: 2 },
-    low:    { label: "Belki", icon: "👀", rank: 1 },
+    high:   { label: "Çok Beklenen",   icon: "<i>local_fire_department</i>", rank: 3 },
+    medium: { label: "İlgimi Çekiyor", icon: "<i>star</i>",                  rank: 2 },
+    low:    { label: "Belki",          icon: "<i>visibility</i>",            rank: 1 },
   };
   const getPrio = (p) => PRIORITY_META[p] || PRIORITY_META.medium;
 
@@ -27,11 +27,11 @@
     "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
   ];
   const EVENT_TYPE_LABEL = {
-    release: "🚀 Çıkış",
-    reminder: "🔔 Hatırlatıcı",
-    custom: "📌 Plan",
-    planned: "📌 Backlog",
-    episode_air: "📺 Bölüm",
+    release: "<i>rocket_launch</i> Çıkış",
+    reminder: "<i>notifications</i> Hatırlatıcı",
+    custom: "<i>push_pin</i> Plan",
+    planned: "<i>push_pin</i> Backlog",
+    episode_air: "<i>tv</i> Bölüm",
   };
 
   const nowInit = new Date();
@@ -220,7 +220,7 @@
       $("#wFooterStatus").textContent = `Güncel · ${hh}:${mm}`;
     } catch (err) {
       $("#wSubCounter").textContent = "Bağlantı hatası";
-      $("#wBody").innerHTML = `<div class="w-empty"><div class="w-empty-icon">⚠️</div><strong>Veriler yüklenemedi</strong><span style="font-size:11.5px">${esc(err.message)}</span></div>`;
+      $("#wBody").innerHTML = `<div class="w-empty"><div class="w-empty-icon"><i>warning</i></div><strong>Veriler yüklenemedi</strong><span style="font-size:11.5px">${esc(err.message)}</span></div>`;
       if (!silent) showToast("Bağlantı hatası");
     }
   }
@@ -272,7 +272,7 @@
     const hdr = $("#wHeader");
     hdr.classList.toggle("pywebview-drag-region", !locked);
     hdr.classList.toggle("is-locked", locked);
-    $("#btnLockPos").textContent = locked ? "🔒" : "🔓";
+    $("#btnLockPos").textContent = locked ?"" : "";
     $("#btnLockPos").classList.toggle("active-warn", locked);
     $("#btnLockPos").title = locked ? "Konum Kilitli (Kilidi Aç)" : "Konumu Kilitle";
     $("#wLockBadge").style.display = locked ? "inline" : "none";
@@ -422,7 +422,7 @@
       detailHtml = `<div class="w-cal-empty-day">Bu gün için kayıtlı aktivite veya çıkış yok.</div>`;
     } else {
       if (selScheds.length) {
-        detailHtml += `<div class="w-cal-subhead">🚀 Çıkışlar &amp; Planlananlar</div>`;
+        detailHtml += `<div class="w-cal-subhead"><i>rocket_launch</i> Çıkışlar &amp; Planlananlar</div>`;
         detailHtml += selScheds.map((s) => {
           const cat = CATEGORIES[s.category] || CATEGORIES.game;
           const isHigh = s.priority === "high";
@@ -435,18 +435,18 @@
                 <div class="w-item-title" title="${esc(s.title)}">${esc(s.title)}</div>
                 <div class="w-item-meta">
                   <span class="w-prio-badge prio-${s.priority || "medium"}">${po.icon} ${po.label}</span>
-                  <span>${EVENT_TYPE_LABEL[s.event_type] || "🚀 Çıkış"}</span>
+                  <span>${EVENT_TYPE_LABEL[s.event_type] || "<i>rocket_launch</i> Çıkış"}</span>
                 </div>
               </div>
               <div class="w-item-actions">
-                ${showSearch ? `<button type="button" class="w-act-btn" data-search-title="${esc(s.title)}" data-search-cat="${esc(s.category)}" title="Ara">🔎</button>` : ""}
-                ${canPromote ? `<button type="button" class="w-act-btn done" data-cal-promote="${s.id}" title="Kütüphaneye ekle ve başlat">▶</button>` : ""}
+                ${showSearch ? `<button type="button" class="w-act-btn" data-search-title="${esc(s.title)}" data-search-cat="${esc(s.category)}" title="Ara"><i>search</i></button>` : ""}
+                ${canPromote ? `<button type="button" class="w-act-btn done" data-cal-promote="${s.id}" title="Kütüphaneye ekle ve başlat"><i>play_arrow</i></button>` : ""}
               </div>
             </div>`;
         }).join("");
       }
       if (selActs.length) {
-        detailHtml += `<div class="w-cal-subhead">🟩 Tüketilen İçerikler</div>`;
+        detailHtml += `<div class="w-cal-subhead"><i>square</i> Tüketilen İçerikler</div>`;
         detailHtml += selActs.map((a) => {
           const cat = CATEGORIES[a.category] || CATEGORIES.game;
           return `
@@ -481,7 +481,7 @@
         <div class="w-cal-grid">${cellsHtml.join("")}</div>
         <div class="w-cal-day-box">
           <div class="w-cal-day-head">
-            <strong>📌 ${formatDateTR(selDt)}</strong>
+            <strong><i>push_pin</i> ${formatDateTR(selDt)}</strong>
             <span>${selActs.length} aktivite · ${selScheds.length} çıkış</span>
           </div>
           <div class="w-cal-day-list">${detailHtml}</div>
@@ -555,31 +555,31 @@
                 <div class="w-item-title" title="${esc(item.title)}">${esc(item.title)}</div>
                 <div class="w-item-meta">
                   <span class="w-prio-badge prio-${item.priority || "medium"}">${po.icon} ${po.label}</span>
-                  <span>📅 ${formatDateTR(item.event_date)}</span>
+                  <span><i>calendar_month</i> ${formatDateTR(item.event_date)}</span>
                 </div>
               </div>
               <div class="w-item-actions">
                 <span class="w-cd-pill ${pillCls}">${pillTxt}</span>
-                ${showSearch ? `<button type="button" class="w-act-btn" data-search-title="${esc(item.title)}" data-search-cat="${esc(item.category)}" title="Ara">🔎</button>` : ""}
-                ${canPromote ? `<button type="button" class="w-act-btn done" data-cal-promote="${item.id}" title="Kütüphaneye al ve başlat">▶</button>` : ""}
+                ${showSearch ? `<button type="button" class="w-act-btn" data-search-title="${esc(item.title)}" data-search-cat="${esc(item.category)}" title="Ara"><i>search</i></button>` : ""}
+                ${canPromote ? `<button type="button" class="w-act-btn done" data-cal-promote="${item.id}" title="Kütüphaneye al ve başlat"><i>play_arrow</i></button>` : ""}
               </div>
             </div>`;
         }).join("") + (totalMatching > maxItems
           ? `<div style="text-align:center;font-size:11px;color:var(--text-dim);padding:4px">+${totalMatching - maxItems} çıkış daha</div>`
           : "")
       : `<div class="w-empty">
-           <div class="w-empty-icon">🚀</div>
+           <div class="w-empty-icon"><i>rocket_launch</i></div>
            <strong>${scope === "month" ? `${FULL_MONTHS_TR[state.calMonth]} ${state.calYear} için çıkış yok` : "Yaklaşan çıkış yok"}</strong>
-           <span style="font-size:11.5px">${hypeOnly ? "🔥 filtresini kaldırıp tüm önceliklere bakabilirsin." : "Ana uygulamada Takvim'den yeni oyun/film/dizi/anime çıkışları ekleyebilirsin."}</span>
+           <span style="font-size:11.5px">${hypeOnly ? "<i>local_fire_department</i> filtresini kaldırıp tüm önceliklere bakabilirsin." : "Ana uygulamada Takvim'den yeni oyun/film/dizi/anime çıkışları ekleyebilirsin."}</span>
          </div>`;
 
     return `
       <div class="w-rel-toolbar">
         <div class="w-rel-scope">
-          <button type="button" class="w-mini-pill ${scope === "month" ? "active" : ""}" data-rel-scope="month">🗓️ Bu Ay</button>
-          <button type="button" class="w-mini-pill ${scope === "upcoming" ? "active" : ""}" data-rel-scope="upcoming">🔭 Yaklaşanlar</button>
+          <button type="button" class="w-mini-pill ${scope === "month" ? "active" : ""}" data-rel-scope="month"><i>calendar_month</i> Bu Ay</button>
+          <button type="button" class="w-mini-pill ${scope === "upcoming" ? "active" : ""}" data-rel-scope="upcoming"><i>travel_explore</i> Yaklaşanlar</button>
         </div>
-        <button type="button" class="w-mini-pill hype ${hypeOnly ? "active" : ""}" data-rel-hype="1" title="Sadece 🔥 Çok Beklenenleri göster">🔥 Hype</button>
+        <button type="button" class="w-mini-pill hype ${hypeOnly ? "active" : ""}" data-rel-hype="1" title="Sadece Çok Beklenenleri göster"><i>local_fire_department</i> Hype</button>
       </div>
       ${monthNavHtml}
       ${cardsHtml}
@@ -612,9 +612,9 @@
     if ($("#cfgMode")) $("#cfgMode").value = state.activeTab;
 
     if (state.activeTab === "calendar") {
-      $("#wSubCounter").textContent = `📅 ${FULL_MONTHS_TR[state.calMonth]} ${state.calYear}`;
+      $("#wSubCounter").textContent = ` ${FULL_MONTHS_TR[state.calMonth]} ${state.calYear}`;
     } else if (state.activeTab === "releases") {
-      $("#wSubCounter").textContent = `🚀 ${upcomingCount} yaklaşan çıkış`;
+      $("#wSubCounter").textContent = ` ${upcomingCount} yaklaşan çıkış`;
     } else {
       $("#wSubCounter").textContent = `${activeAll.length} devam · ${backlogAll.length} backlog`;
     }
@@ -662,9 +662,9 @@
               <span style="font-size:11px;font-weight:700;color:${c.color}">%${pct} bitti</span>
             </div>
             <div class="w-sum-nums">
-              <span>⚡ <strong>${prog}</strong> devam</span>
-              <span>📌 <strong>${plan}</strong> backlog</span>
-              <span>✅ <strong>${done}</strong> bitti</span>
+              <span><i>bolt</i> <strong>${prog}</strong> devam</span>
+              <span><i>push_pin</i> <strong>${plan}</strong> backlog</span>
+              <span><i>check_circle</i> <strong>${done}</strong> bitti</span>
             </div>
             <div class="w-prog-track" style="margin-top:7px"><div class="w-prog-fill" style="width:${pct}%;background:${c.color}"></div></div>
           </div>`;
@@ -692,9 +692,9 @@
     if (!items.length) {
       body.innerHTML = `
         <div class="w-empty">
-          <div class="w-empty-icon">${isProgress ? "🎮" : "📌"}</div>
+          <div class="w-empty-icon">${isProgress ? "<i>stadia_controller</i>" : "<i>push_pin</i>"}</div>
           <strong>${isProgress ? "Şu an devam eden kayıt yok" : "Backlog boş"}</strong>
-          <span style="font-size:11.5px">${isProgress ? "Backlog sekmesinden ▶ ile birine başlayabilirsin." : "Ana uygulamadan planladığın yapımları ekleyebilirsin."}</span>
+          <span style="font-size:11.5px">${isProgress ? "Backlog sekmesinden <i>play_arrow</i> ile birine başlayabilirsin." : "Ana uygulamadan planladığın yapımları ekleyebilirsin."}</span>
         </div>`;
       return;
     }
@@ -720,11 +720,11 @@
            </div>`;
 
       const actionBtns = isProgress
-        ? `${showSearch ? `<button type="button" class="w-act-btn" data-search-id="${e.id}" title="Ara">🔎</button>` : ""}
+        ? `${showSearch ? `<button type="button" class="w-act-btn" data-search-id="${e.id}" title="Ara"><i>search</i></button>` : ""}
            <button type="button" class="w-act-btn" data-inc-id="${e.id}" title="İlerlemeyi +1 artır">+1</button>
-           <button type="button" class="w-act-btn done" data-done-id="${e.id}" title="Bitirdi olarak işaretle">✅</button>`
-        : `${showSearch ? `<button type="button" class="w-act-btn" data-search-id="${e.id}" title="Ara">🔎</button>` : ""}
-           <button type="button" class="w-act-btn done" data-start-id="${e.id}" title="Bugün başlat (Devam'a al)">▶ Başlat</button>`;
+           <button type="button" class="w-act-btn done" data-done-id="${e.id}" title="Bitirdi olarak işaretle"><i>check_circle</i></button>`
+        : `${showSearch ? `<button type="button" class="w-act-btn" data-search-id="${e.id}" title="Ara"><i>search</i></button>` : ""}
+           <button type="button" class="w-act-btn done" data-start-id="${e.id}" title="Bugün başlat (Devam'a al)"><i>play_arrow</i> Başlat</button>`;
 
       const isHighBacklog = !isProgress && e.priority === "high";
       const prioObj = getPrio(e.priority);
@@ -749,7 +749,7 @@
           <div class="w-item-actions">${actionBtns}</div>
         </div>`;
     }).join("") + (totalMatching > maxItems
-      ? `<div style="text-align:center;font-size:11px;color:var(--text-dim);padding:4px">+${totalMatching - maxItems} kayıt daha (⚙️ Ayarlardan artırabilirsin)</div>`
+      ? `<div style="text-align:center;font-size:11px;color:var(--text-dim);padding:4px">+${totalMatching - maxItems} kayıt daha (<i>settings</i> Ayarlardan artırabilirsin)</div>`
       : "");
   }
 
@@ -776,7 +776,7 @@
       return;
     }
     const pop = $("#wSearchPopover");
-    $("#wPopTitle").textContent = `🔎 ${entry.title}`;
+    $("#wPopTitle").textContent = ` ${entry.title}`;
     $("#wPopList").innerHTML = engines.map((eng, idx) =>
       `<button type="button" class="w-pop-btn" data-pop-idx="${idx}"><span>${esc(eng.name)}</span><span>↗</span></button>`
     ).join("");
@@ -805,7 +805,7 @@
       saveConfigDebounced();
       const b = getBridge();
       if (b) await b.set_on_top(state.config.always_on_top);
-      showToast(state.config.always_on_top ? "📌 Her zaman üstte" : "Serbest pencere");
+      showToast(state.config.always_on_top ?"Her zaman üstte" : "Serbest pencere");
     });
 
     $("#btnLockPos").addEventListener("click", async () => {
@@ -814,7 +814,7 @@
       saveConfigDebounced();
       const b = getBridge();
       if (b) await b.set_locked(state.config.locked);
-      showToast(state.config.locked ? "🔒 Konum kilitlendi" : "🔓 Kilit açıldı");
+      showToast(state.config.locked ?"Konum kilitlendi" : "Kilit açıldı");
     });
 
     $("#btnRefresh").addEventListener("click", () => {
@@ -871,7 +871,7 @@
       state.config.hide_tabs = ev.target.checked;
       saveConfigDebounced();
       renderWidget();
-      showToast(state.config.hide_tabs ? "🪟 Sade Mod açıldı (⚙️'den mod değiştirebilirsin)" : "Sekme çubuğu gösteriliyor");
+      showToast(state.config.hide_tabs ?"Sade Mod açıldı ('den mod değiştirebilirsin)" : "Sekme çubuğu gösteriliyor");
     });
 
     $("#cfgDensity").addEventListener("change", (ev) => {
@@ -1000,7 +1000,7 @@
             method: "POST",
             body: JSON.stringify({ status: "in_progress" }),
           });
-          showToast(`▶ ${res.entry.title} başlatıldı!`);
+          showToast(` ${res.entry.title} başlatıldı!`);
           await loadAllData(true);
         } catch (err) {
           showToast(err.message);
@@ -1061,7 +1061,7 @@
           method: "PATCH",
           body: JSON.stringify(patch),
         });
-        showToast(`✅ ${entry.title} bitirildi!`);
+        showToast(` ${entry.title} bitirildi!`);
         await loadAllData(true);
         return;
       }
@@ -1074,7 +1074,7 @@
           method: "PATCH",
           body: JSON.stringify({ status: "in_progress", start_date: entry.start_date || todayStr() }),
         });
-        showToast(`▶ ${entry.title} başlatıldı!`);
+        showToast(` ${entry.title} başlatıldı!`);
         await loadAllData(true);
       }
     });

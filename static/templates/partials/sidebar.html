@@ -1,0 +1,105 @@
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo">
+          <svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect width="36" height="36" rx="10" fill="url(#brandGrad)" fill-opacity="0.18" stroke="url(#brandGrad)" stroke-width="1.8"/>
+            <path d="M10.5 25.5V10.5L18 17L25.5 10.5V25.5" stroke="url(#brandGrad)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="36" y2="36">
+                <stop stop-color="#38bdf8"/>
+                <stop offset="1" stop-color="#a855f7"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">Medya Günlüğü</span>
+          <span class="brand-sub">Kişisel HLTB &amp; Tier List</span>
+        </div>
+        <button type="button" class="sidebar-collapse-btn" id="btnCollapseSidebar" title="Kenar çubuğunu daralt / genişlet" aria-label="Kenar çubuğunu daralt"><i>dock_to_left</i></button>
+      </div>
+
+      <button class="btn-primary btn-add-main" id="btnNewEntry" title="Yeni Kayıt Ekle">
+        <i class="plus-icon">add</i>
+        <span class="btn-add-label">Yeni Kayıt Ekle</span>
+      </button>
+
+      <div class="sidebar-nav-wrap">
+        <nav class="nav-section nav-group" data-nav-group="main">
+          <button type="button" class="nav-group-toggle" data-toggle-group="main" aria-expanded="true">
+            <span class="nav-group-title">ANA MENÜ</span>
+            <span class="nav-group-right">
+              <span class="nav-group-chevron" aria-hidden="true">▾</span>
+            </span>
+          </button>
+          <div class="nav-group-body">
+            <div class="nav-group-items">
+              {% nav_item view="dashboard" icon="home" label="Genel Bakış" accent="#38bdf8" active="true" %}
+              {% nav_item view="library" cat="all" icon="local_library" label="Tüm Kütüphane" accent="#60a5fa" badge_id="badge-all" %}
+              {% nav_item view="calendar" icon="calendar_month" label="Takvim & Isı Haritası" accent="#22c55e" %}
+            </div>
+          </div>
+        </nav>
+
+        <nav class="nav-section nav-group" data-nav-group="media">
+          <button type="button" class="nav-group-toggle" data-toggle-group="media" aria-expanded="true">
+            <span class="nav-group-title">MEDYA TÜRLERİ</span>
+            <span class="nav-group-right">
+              <span class="nav-group-count is-zero" id="group-badge-media">0</span>
+              <span class="nav-group-chevron" aria-hidden="true">▾</span>
+            </span>
+          </button>
+          <div class="nav-group-body">
+            <div class="nav-group-items">
+              {% nav_item view="library" cat="game" icon="stadia_controller" label="Oyunlar" accent="#38bdf8" badge_id="badge-game" cls="cat-nav" %}
+              {% nav_item view="library" cat="movie" icon="movie" label="Filmler" accent="#f43f5e" badge_id="badge-movie" cls="cat-nav" %}
+              {% nav_item view="library" cat="series" icon="tv" label="Diziler" accent="#a855f7" badge_id="badge-series" cls="cat-nav" %}
+              {% nav_item view="library" cat="anime" icon="okonomiyaki" label="Animeler" accent="#ec4899" badge_id="badge-anime" cls="cat-nav" %}
+              {% nav_item view="library" cat="manga" icon="comic_bubble" label="Mangalar" accent="#f59e0b" badge_id="badge-manga" cls="cat-nav" %}
+              {% nav_item view="library" cat="book" icon="book_2" label="Kitaplar" accent="#10b981" badge_id="badge-book" cls="cat-nav" %}
+            </div>
+          </div>
+        </nav>
+
+        <nav class="nav-section nav-group" data-nav-group="recap">
+          <button type="button" class="nav-group-toggle" data-toggle-group="recap" aria-expanded="true">
+            <span class="nav-group-title">YIL SONU &amp; ANALİZ</span>
+            <span class="nav-group-right">
+              <span class="nav-group-chevron" aria-hidden="true">▾</span>
+            </span>
+          </button>
+          <div class="nav-group-body">
+            <div class="nav-group-items">
+              {% nav_item view="tierlist" icon="trophy" label="Yıl Sonu Tier List" accent="#f59e0b" %}
+              {% nav_item view="awards" icon="military_tech" label="Yılın Ödülleri" accent="#facc15" cls="nav-awards" %}
+              {% nav_item view="stats" icon="insert_chart" label="Yıl Özeti & İstatistik" accent="#a855f7" %}
+            </div>
+          </div>
+        </nav>
+
+        <nav class="nav-section nav-group" data-nav-group="archives">
+          <button type="button" class="nav-group-toggle" data-toggle-group="archives" aria-expanded="true">
+            <span class="nav-group-title">ÖZEL ARŞİVLER</span>
+            <span class="nav-group-right">
+              <span class="nav-group-count is-zero" id="group-badge-archives">0</span>
+              <span class="nav-group-chevron" aria-hidden="true">▾</span>
+            </span>
+          </button>
+          <div class="nav-group-body">
+            <div class="nav-group-items">
+              {% nav_item view="youtube" icon="play_arrow" label="YouTube Arşivi" accent="#ef4444" badge_id="badge-youtube" %}
+              {% nav_item view="gifs" icon="gif_box" label="GIF Kasası" accent="#06b6d4" badge_id="badge-gifs" %}
+              {% nav_item view="dramas" icon="theater_comedy" label="Drama & Skandal" accent="#f97316" badge_id="badge-dramas" %}
+            </div>
+          </div>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        {% nav_item view="settings" icon="settings" label="Yedekleme & Ayarlar" %}
+        <div class="db-pill" title="Veriler yerel SQLite veritabanında otomatik saklanır">
+          <span class="status-dot"></span>
+          <span>Yerel SQLite Aktif</span>
+        </div>
+      </div>
+    </aside>

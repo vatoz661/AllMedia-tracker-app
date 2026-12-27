@@ -1,0 +1,53 @@
+      <section class="view" id="view-dramas">
+        <!-- Dossier List View -->
+        <div id="dramaListContainer">
+          <div class="filter-bar drama-toolbar">
+            <div class="yt-toolbar-left">
+              <button type="button" class="btn-primary btn-sm" id="btnNewDrama">+ Yeni Drama Dosyası</button>
+              <input type="text" id="dramaSearchInput" class="text-input text-sm" placeholder="Drama, taraf, platform, etiket ara..." />
+            </div>
+            <div class="filter-controls">
+              <select id="dramaPlatformFilter" class="select-input">
+                <option value="all">Tüm Platformlar</option>
+                <option value="youtube">YouTube</option>
+                <option value="twitch">Twitch / Kick</option>
+                <option value="gaming">Oyun Sektörü</option>
+                <option value="anime">Anime / Manga</option>
+                <option value="twitter">X / Sosyal</option>
+                <option value="tech">Teknoloji</option>
+                <option value="music">Müzik / Sanat</option>
+                <option value="general">Genel</option>
+              </select>
+              <select id="dramaStatusFilter" class="select-input">
+                <option value="all">Tüm Durumlar</option>
+                <option value="ongoing">Devam Ediyor</option>
+                <option value="cooled">Duruldu</option>
+                <option value="resolved">Sonuçlandı</option>
+                <option value="forgotten">Unutuldu</option>
+              </select>
+              <select id="dramaSort" class="select-input">
+                <option value="updated_desc">Son Güncellenen</option>
+                <option value="severity_desc">Şiddet (Yüksek → Düşük)</option>
+                <option value="date_desc">Tarih (Yeni → Eski)</option>
+                <option value="events_desc">En Çok Gelişme</option>
+                <option value="title_asc">Başlık (A → Z)</option>
+              </select>
+              <label class="fav-toggle">
+                <input type="checkbox" id="dramaFavOnly" />
+                <span><i>star</i> Favoriler</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="library-meta-bar">
+            <span id="dramaCountText">0 drama dosyası gösteriliyor</span>
+          </div>
+
+          <div class="drama-grid" id="dramaGrid"></div>
+        </div>
+
+        <!-- Dossier Detail & 6-Stage Timeline View -->
+        <div id="dramaDetailContainer" style="display:none"></div>
+      </section>
+
+      <!-- VIEW: STATS / YEAR WRAPPED -->

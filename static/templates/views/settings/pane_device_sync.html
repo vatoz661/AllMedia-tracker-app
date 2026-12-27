@@ -1,0 +1,102 @@
+            <div class="settings-pane" id="settings-pane-device-sync" data-settings-pane="device_sync">
+              <div class="settings-pane-head">
+                <div>
+                  <h2><i>devices</i> Cihaz Eşitleme (PC ↔ Android Wi-Fi)</h2>
+                  <p class="panel-sub">Aynı Wi-Fi ağındaki PC ve Android telefonunu bulut veya kablo olmadan, 6 haneli PIN ile güvenli şekilde iki yönlü eşitle</p>
+                </div>
+              </div>
+
+              <div class="settings-stack">
+                <div class="settings-grid-2">
+                  <!-- HOST CARD -->
+                  <div class="panel settings-card ds-card">
+                    <h3><i>router</i> 1. Bu Cihazı Eşitleme Sunucusu Yap</h3>
+                    <p class="panel-sub" style="margin-bottom:10px">Örneğin PC'de sunucuyu aç; telefonundan buradaki adresi bulup 6 haneli PIN'i gir. Sunucu varsayılan kapalıdır ve durdurunca kapanır.</p>
+
+                    <div class="form-group">
+                      <label for="dsDeviceName">Cihaz Adı (Wi-Fi taramasında görünür)</label>
+                      <input type="text" id="dsDeviceName" class="text-input text-sm" placeholder="Örn: Ev PC veya Android Telefon" maxlength="64" />
+                    </div>
+
+                    <div class="settings-actions" style="margin-top:10px">
+                      <button type="button" class="btn-primary btn-sm" id="btnDsHostStart"><i>database_upload</i> Sunucuyu Başlat</button>
+                      <button type="button" class="btn-danger-outline btn-sm" id="btnDsHostStop" style="display:none"><i>stop_circle</i> Sunucuyu Durdur</button>
+                      <button type="button" class="btn-secondary btn-xs" id="btnDsNewPin" style="display:none"><i>pin</i> Yeni PIN</button>
+                      <button type="button" class="btn-ghost btn-xs" id="btnDsCopyPairing" style="display:none"><i>content_copy</i> Eşleştirme Kodunu Kopyala</button>
+                    </div>
+
+                    <div class="ds-host-active-box" id="dsHostActiveBox" style="display:none">
+                      <div class="ds-cred-row">
+                        <div class="ds-cred-item">
+                          <span class="ds-cred-label">Wi-Fi Adresi</span>
+                          <code class="ds-addr-code" id="dsAddrDisplay">—</code>
+                        </div>
+                        <div class="ds-cred-item">
+                          <span class="ds-cred-label">6 Haneli PIN</span>
+                          <span class="ds-pin-code" id="dsPinDisplay">000 000</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="settings-status-strip ds-card-footer-strip" id="dsHostStatusStrip">Eşitleme sunucusu kapalı (Güvenli).</div>
+                  </div>
+
+                  <!-- CLIENT CARD -->
+                  <div class="panel settings-card ds-card">
+                    <h3><i>p2p</i> 2. Başka Cihaza Bağlan ve Eşitle</h3>
+                    <p class="panel-sub" style="margin-bottom:10px">Diğer cihazda sunucuyu başlattıktan sonra aynı Wi-Fi'da otomatik bul veya adres + PIN girip tek tıkla eşitle.</p>
+
+                    <div class="ds-discover-row">
+                      <button type="button" class="btn-secondary btn-sm" id="btnDsDiscover"><i>wifi_tethering</i> Aynı Wi-Fi'daki Cihazları Tara</button>
+                      <button type="button" class="btn-secondary btn-sm" id="btnDsTestPeer"><i>science</i> Bağlantıyı Test Et</button>
+                    </div>
+
+                    <div class="ds-discovered-list" id="dsDiscoveredList" style="display:none"></div>
+
+                    <div class="ds-peer-inputs-row">
+                      <div class="form-group">
+                        <label for="dsPeerUrl">Karşı Cihaz Adresi / Kod</label>
+                        <input type="text" id="dsPeerUrl" class="text-input text-sm" placeholder="192.168.1.42:47835" />
+                      </div>
+                      <div class="form-group">
+                        <label for="dsPeerPin">6 Haneli PIN</label>
+                        <input type="text" id="dsPeerPin" class="text-input text-sm" placeholder="123456" maxlength="12" inputmode="numeric" />
+                      </div>
+                    </div>
+
+                    <div class="form-group" style="margin-top:10px">
+                      <label for="dsSyncStrategy">Çakışma / Birleştirme Modu</label>
+                      <select id="dsSyncStrategy" class="select-input text-sm">
+                        <option value="smart_merge">Akıllı Birleştir (Önerilen — En yeni kazanır)</option>
+                        <option value="replace">Üzerine Yaz (Tek yönlü Pull/Push için)</option>
+                      </select>
+                    </div>
+
+                    <label class="w-inline-check ds-media-check">
+                      <input type="checkbox" id="dsSyncMedia" checked />
+                      <span>Yerel kapak &amp; GIF dosyalarını da eşitle</span>
+                    </label>
+
+                    <div class="ds-sync-actions">
+                      <button type="button" class="btn-primary btn-sm ds-sync-primary" id="btnDsSyncTwoWay"><i>sync</i> İki Yönlü Akıllı Eşitle</button>
+                      <button type="button" class="btn-secondary btn-sm" id="btnDsSyncPull"><i>download</i> Karşıdan Al (Pull)</button>
+                      <button type="button" class="btn-secondary btn-sm" id="btnDsSyncPush"><i>upload</i> Karşıya Gönder (Push)</button>
+                    </div>
+
+                    <div class="mal-result-banner" id="dsSyncResult" style="display:none;margin-top:10px"></div>
+                    <div class="settings-status-strip ds-card-footer-strip" id="dsLastSyncStrip">Henüz cihaz eşitlemesi yapılmadı.</div>
+                  </div>
+                </div>
+
+                <div class="panel settings-card">
+                  <h3><i>shield</i> Nasıl Çalışır ve Neler Eşitlenir?</h3>
+                  <p class="panel-sub" style="line-height:1.6">
+                    <strong>İki Yönlü Akıllı Eşitleme</strong> her iki cihazdaki kütüphane kayıtlarını, bölüm ısı haritalarını, GIF kasasını, takvim etkinliklerini,
+                    drama zaman çizelgelerini, tier listleri, yılın ödüllerini ve yerel kapak/GIF görsellerini mükerrer oluşturmadan birleştirir — aynı kayıtta
+                    iki tarafta da düzenleme varsa <strong>en son güncellenen</strong> kazanır. MAL / TMDB / Bulut API anahtarları güvenlik gereği asla cihazlar arasında paylaşılmaz.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 6: SYSTEM LOGS & DIAGNOSTICS -->

@@ -1,0 +1,34 @@
+      <section class="view" id="view-youtube">
+        <div class="filter-bar yt-toolbar">
+          <div class="yt-toolbar-left">
+            <button type="button" class="btn-primary btn-sm" id="btnNewYoutube">+ YouTube Videosu Ekle</button>
+            <input type="text" id="ytSearchInput" class="text-input text-sm" placeholder="Video, kanal, etiket veya not ara..." />
+          </div>
+          <div class="filter-controls">
+            <select id="ytYearFilter" class="select-input">
+              <option value="all">Tüm Yıllar</option>
+            </select>
+            <select id="ytSort" class="select-input">
+              <option value="updated_desc">Son Eklenen</option>
+              <option value="rating_desc">Puan (Yüksek → Düşük)</option>
+              <option value="date_desc">Tarih (Yeni → Eski)</option>
+              <option value="title_asc">Başlık (A → Z)</option>
+              <option value="channel_asc">Kanal (A → Z)</option>
+            </select>
+            <label class="fav-toggle">
+              <input type="checkbox" id="ytFavOnly" />
+              <span><i>star</i> Favoriler</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="tag-pills-bar" id="ytTagBar"></div>
+
+        <div class="library-meta-bar">
+          <span id="ytCountText">0 video gösteriliyor</span>
+        </div>
+
+        <div class="yt-grid" id="ytGrid"></div>
+      </section>
+
+      <!-- VIEW: GIF VAULT -->

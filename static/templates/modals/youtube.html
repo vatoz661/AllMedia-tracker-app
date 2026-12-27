@@ -1,0 +1,98 @@
+  <div class="modal-backdrop" id="youtubeModal" aria-hidden="true">
+    <div class="modal-card modal-yt" role="dialog" aria-modal="true" aria-labelledby="ytModalTitle">
+      <div class="modal-header">
+        <h2 id="ytModalTitle"><i>smart_display</i> YouTube Videosu Ekle</h2>
+        <button type="button" class="icon-btn" id="btnCloseYtModal" title="Kapat (Esc)"><i>close</i></button>
+      </div>
+
+      <form id="ytForm" class="modal-body">
+        <input type="hidden" id="ytId" />
+        <input type="hidden" id="ytExtId" />
+
+        <div class="yt-url-fetch-box">
+          <label for="ytUrlInput">YouTube Video Linki *</label>
+          <div class="online-search-row">
+            <input type="url" id="ytUrlInput" class="text-input" required placeholder="https://www.youtube.com/watch?v=... veya https://youtu.be/..." />
+            <button type="button" class="btn-secondary" id="btnYtResolve"><i>arrow_cool_down</i> Çek</button>
+          </div>
+          <small style="color:var(--text-dim)">Link yapıştırıp "Bilgileri Çek"e basınca başlık, kanal adı ve HD 16:9 thumbnail yerel önbelleğe otomatik alınır.</small>
+        </div>
+
+        <div class="yt-modal-layout">
+          <div class="yt-thumb-editor">
+            <div class="yt-thumb-preview" id="ytThumbPreview">
+              <div class="cover-placeholder" id="ytThumbPh">
+                <i style="font-size:28px">video_template</i>
+                <span>16:9 Thumbnail</span>
+              </div>
+              <img id="ytThumbImg" alt="Thumbnail önizleme" style="display:none" />
+            </div>
+            <input type="text" id="ytCoverUrl" class="text-input text-sm" placeholder="Thumbnail URL (otomatik dolar)" />
+          </div>
+
+          <div class="form-fields">
+            <div class="form-group">
+              <label for="ytTitle">Video Başlığı *</label>
+              <input type="text" id="ytTitle" class="text-input" required placeholder="Video başlığı..." />
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="ytChannel">Kanal Adı</label>
+                <input type="text" id="ytChannel" class="text-input" placeholder="Örn: Dost Kayaoğlu, Veritasium..." />
+              </div>
+              <div class="form-group">
+                <div class="label-with-action">
+                  <label for="ytDate">Tarih</label>
+                  <button type="button" class="link-btn" data-today="ytDate">Bugün</button>
+                </div>
+                <input type="date" id="ytDate" class="text-input" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="ytTags">Etiketler(virgülle ayır)</label>
+              <input type="text" id="ytTags" class="text-input" placeholder="Örn: Video Essay, İnceleme, Müzik, Komik..." />
+              <div class="quick-tag-chips" id="ytQuickTags">
+                <button type="button" class="qt-chip" data-add-tag="Video Essay">+ Video Essay</button>
+                <button type="button" class="qt-chip" data-add-tag="İnceleme">+ İnceleme</button>
+                <button type="button" class="qt-chip" data-add-tag="Müzik">+ Müzik</button>
+                <button type="button" class="qt-chip" data-add-tag="Oyun">+ Oyun</button>
+                <button type="button" class="qt-chip" data-add-tag="Anime">+ Anime</button>
+                <button type="button" class="qt-chip" data-add-tag="Komik">+ Komik</button>
+                <button type="button" class="qt-chip" data-add-tag="Podcast">+ Podcast</button>
+              </div>
+            </div>
+            <div class="form-row-2 align-center">
+              <div class="form-group">
+                <div class="label-with-action">
+                  <label for="ytRating">Puan (0 - 10)</label>
+                  <span class="rating-display" id="ytRatingDisplay">Puansız</span>
+                </div>
+                <input type="range" id="ytRating" min="0" max="10" step="0.5" value="0" class="range-input" />
+              </div>
+              <div class="form-group">
+                <label>&nbsp;</label>
+                <label class="checkbox-pill">
+                  <input type="checkbox" id="ytFavorite" />
+                  <span><i>sta</i> Favorilerime Ekle</span>
+                </label>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="ytNotes">Notlarım &amp; Zaman Damgaları</label>
+              <textarea id="ytNotes" class="textarea-input" rows="3" placeholder="Örn: 04:20 harika analiz, 18:45 en sevdiğim sahne... (Dakika:Saniye yazarsan kartta tıklanabilir olur!)"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-danger-outline" id="btnDeleteYt" style="display:none"><i>delete</i> Sil</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" id="btnCancelYtModal">Vazgeç</button>
+            <button type="submit" class="btn-primary" id="btnSaveYt"><i>save</i> Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- GIF VAULT MODAL -->

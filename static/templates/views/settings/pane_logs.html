@@ -1,0 +1,46 @@
+            <div class="settings-pane" id="settings-pane-logs" data-settings-pane="logs">
+              <div class="settings-pane-head">
+                <div>
+                  <h2><i>pending_actions</i> Sistem Günlüğü &amp; Hata Teşhisi</h2>
+                  <p class="panel-sub">Olası hataları ve uyarıları <code>data/logs/app.log</code> dosyasında tutar; API anahtarları ve token'lar otomatik gizlenir</p>
+                </div>
+                <div class="settings-actions" style="margin-top:0">
+                  <button type="button" class="btn-primary btn-sm" id="btnDownloadLogs"><i>convert_to_text</i> Hata Raporu İndir (.txt)</button>
+                  <button type="button" class="btn-secondary btn-sm" id="btnRefreshLogs"><i>refresh</i> Yenile</button>
+                  <button type="button" class="btn-danger-outline btn-sm" id="btnClearLogs"><i>clear_all</i> Temizle</button>
+                </div>
+              </div>
+
+              <div class="settings-stack">
+                <div class="panel settings-card">
+                  <div class="logs-config-row">
+                    <label class="w-inline-check"><input type="checkbox" id="setLogEnabled" checked /> <span>Log kaydı aktif</span></label>
+                    <label class="w-inline-check">
+                      <span>Seviye:</span>
+                      <select id="setLogLevel" class="select-input text-sm">
+                        <option value="INFO">INFO (Önerilen — Normal)</option>
+                        <option value="DEBUG">DEBUG (Ayrıntılı)</option>
+                        <option value="WARNING">WARNING (Sadece Uyarı &amp; Hata)</option>
+                        <option value="ERROR">ERROR (Sadece Hatalar)</option>
+                      </select>
+                    </label>
+                    <label class="w-inline-check"><input type="checkbox" id="setLogHttp" /> <span>HTTP isteklerini de kaydet</span></label>
+                    <button type="button" class="btn-secondary btn-xs" id="btnSaveLogSettings">Ayarları Kaydet</button>
+                  </div>
+                  <div class="settings-status-strip" id="logsMetaSummary">Günlük yükleniyor...</div>
+                  <div class="logs-filter-row">
+                    <select id="logsLevelFilter" class="select-input text-sm">
+                      <option value="ALL">Tüm Seviyeler</option>
+                      <option value="ERROR">Sadece Hatalar</option>
+                      <option value="WARNING">Uyarı ve Hatalar</option>
+                      <option value="INFO">Bilgi ve Üstü</option>
+                    </select>
+                    <select id="logsCategoryFilter" class="select-input text-sm">
+                      <option value="">Tüm Modüller</option>
+                    </select>
+                    <input type="text" id="logsSearchInput" class="text-input text-sm grow" placeholder="Log içinde ara (örn: mal_sync, frontend, 500, proxy)..." />
+                  </div>
+                  <div class="logs-viewer" id="logsViewerList"></div>
+                </div>
+              </div>
+            </div>

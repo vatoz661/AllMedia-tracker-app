@@ -30,13 +30,13 @@
       </div>
 
       <div class="w-win-controls no-drag">
-        <button type="button" class="w-icon-btn" id="btnPinTop" title="Her Zaman Üstte">📌</button>
-        <button type="button" class="w-icon-btn" id="btnLockPos" title="Konumu Kilitle">🔓</button>
-        <button type="button" class="w-icon-btn" id="btnRefresh" title="Yenile">↻</button>
-        <button type="button" class="w-icon-btn" id="btnCustomize" title="Widget Ayarları">⚙️</button>
-        <button type="button" class="w-icon-btn" id="btnOpenMain" title="Ana Uygulamayı Aç">↗</button>
-        <button type="button" class="w-icon-btn native-only" id="btnMin" title="Küçült">—</button>
-        <button type="button" class="w-icon-btn close-btn native-only" id="btnClose" title="Widget'ı Kapat">✕</button>
+        <button type="button" class="w-icon-btn" id="btnPinTop" title="Her Zaman Üstte"><i>push_pin</i></button>
+        <button type="button" class="w-icon-btn" id="btnLockPos" title="Konumu Kilitle"><i>lock_open</i></button>
+        <button type="button" class="w-icon-btn" id="btnRefresh" title="Yenile"><i>refresh</i></button>
+        <button type="button" class="w-icon-btn" id="btnCustomize" title="Widget Ayarları"><i>settings</i></button>
+        <button type="button" class="w-icon-btn" id="btnOpenMain" title="Ana Uygulamayı Aç"><i>open_in_new</i></button>
+        <button type="button" class="w-icon-btn native-only" id="btnMin" title="Küçült"><i>minimize</i></button>
+        <button type="button" class="w-icon-btn close-btn native-only" id="btnClose" title="Widget'ı Kapat"><i>close</i></button>
       </div>
     </header>
 
@@ -51,11 +51,11 @@
         <div class="drawer-field">
           <label for="cfgMode">Aktif Mod</label>
           <select id="cfgMode" class="w-select">
-            <option value="progress">⚡ Devam Edenler</option>
-            <option value="backlog">📌 Backlog (Planlanan)</option>
-            <option value="calendar">📅 Aylık Takvim</option>
-            <option value="releases">🚀 Çıkışlar (Ay / Yakında)</option>
-            <option value="summary">📊 Kategori Özeti</option>
+            <option value="progress">Devam Edenler</option>
+            <option value="backlog">Backlog (Planlanan)</option>
+            <option value="calendar">Aylık Takvim</option>
+            <option value="releases">Çıkışlar (Ay / Yakında)</option>
+            <option value="summary">Kategori Özeti</option>
           </select>
         </div>
         <div class="drawer-field">
@@ -78,7 +78,7 @@
           </select>
         </div>
         <div class="drawer-field" style="justify-content:flex-end">
-          <label class="w-check" style="padding:5px 0"><input type="checkbox" id="cfgHideTabs" /> <span>🪟 Sade Mod (Sekmesiz)</span></label>
+          <label class="w-check" style="padding:5px 0"><input type="checkbox" id="cfgHideTabs" /> <span><i>web_asset</i> Sade Mod (Sekmesiz)</span></label>
         </div>
       </div>
 
@@ -92,7 +92,7 @@
 
       <div class="drawer-toggles">
         <label class="w-check"><input type="checkbox" id="cfgProgBar" checked /> <span>İlerleme çubuğu</span></label>
-        <label class="w-check"><input type="checkbox" id="cfgSearchBtn" checked /> <span>🔎 Arama butonu</span></label>
+        <label class="w-check"><input type="checkbox" id="cfgSearchBtn" checked /> <span><i>search</i> Arama butonu</span></label>
         <label class="w-check native-startup-row" id="startupRow" style="display:none">
           <input type="checkbox" id="cfgStartup" /> <span>Windows açılışında başlat</span>
         </label>
@@ -102,26 +102,26 @@
     <!-- MODE TABS (Progress / Backlog / Calendar / Releases / Summary) -->
     <nav class="w-tabs" id="wTabs">
       <button type="button" class="w-tab active" data-tab="progress" title="Devam Edenler">
-        <span>⚡</span>
+        <i>bolt</i>
         <span class="w-tab-lbl">Devam</span>
         <span class="w-tab-count" id="tabCountProgress">0</span>
       </button>
       <button type="button" class="w-tab" data-tab="backlog" title="Planlananlar (Backlog)">
-        <span>📌</span>
+        <i>push_pin</i>
         <span class="w-tab-lbl">Plan</span>
         <span class="w-tab-count" id="tabCountBacklog">0</span>
       </button>
       <button type="button" class="w-tab" data-tab="calendar" title="Aylık Takvim">
-        <span>📅</span>
+        <i>calendar_month</i>
         <span class="w-tab-lbl">Takvim</span>
       </button>
       <button type="button" class="w-tab" data-tab="releases" title="Çıkışlar & Yaklaşanlar">
-        <span>🚀</span>
+        <i>rocket_launch</i>
         <span class="w-tab-lbl">Çıkış</span>
         <span class="w-tab-count" id="tabCountReleases">0</span>
       </button>
       <button type="button" class="w-tab" data-tab="summary" title="Kategori Özeti">
-        <span>📊</span>
+        <i>bar_chart</i>
         <span class="w-tab-lbl">Özet</span>
       </button>
     </nav>
@@ -135,7 +135,7 @@
     <!-- FOOTER STATUS -->
     <footer class="w-footer">
       <span id="wFooterStatus">Canlı SQLite senkronize</span>
-      <span id="wLockBadge" class="lock-badge" style="display:none">🔒 Kilitli</span>
+      <span id="wLockBadge" class="lock-badge" style="display:none"><i>lock</i> Kilitli</span>
     </footer>
   </div>
 

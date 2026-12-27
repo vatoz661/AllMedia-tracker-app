@@ -1,0 +1,217 @@
+            <div class="settings-pane" id="settings-pane-data" data-settings-pane="data">
+              <div class="settings-pane-head">
+                <div>
+                  <h2><i>save</i> Yedekleme &amp; Veri Yönetimi</h2>
+                  <p class="panel-sub">Verilerin yerel <code>data/media_tracker.db</code> dosyasında saklanır (API anahtarları yedeklerde otomatik gizlenir)</p>
+                </div>
+              </div>
+
+              <div class="settings-stack">
+                <div class="settings-grid-2">
+                  <div class="panel settings-card">
+                    <h3><i>download</i> Dışa Aktar &amp; Yedek Al</h3>
+                    <p class="panel-sub">Tüm kayıtlarını, Tier List ve Ödüllerini JSON yedeği veya Excel uyumlu CSV olarak indir.</p>
+                    <div class="settings-actions">
+                      <button class="btn-primary btn-sm" id="btnExportJson"><i>download</i> Tam Yedek İndir (JSON)</button>
+                      <button class="btn-secondary btn-sm" id="btnExportCsv"><i>table</i> Excel / CSV İndir</button>
+                    </div>
+                  </div>
+
+                  <div class="panel settings-card settings-danger-tint">
+                    <h3><i>upload</i> Yedekten Geri Yükle</h3>
+                    <p class="panel-sub"><strong>Birleştir</strong> mevcut verilerini korur; <strong>Üzerine Yaz</strong> tüm kayıtları silip yedeği yükler.</p>
+                    <div class="settings-actions">
+                      <label class="btn-secondary btn-sm file-btn">
+                        <i>merge</i> JSON Seç (Birleştir)
+                        <input type="file" id="inputImportMerge" accept=".json" hidden />
+                      </label>
+                      <label class="btn-danger-outline btn-sm file-btn">
+                        <i>strikethrough_s</i> JSON Seç (Üzerine Yaz)
+                        <input type="file" id="inputImportReplace" accept=".json" hidden />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- OPT-IN CLOUD & EXTERNAL SERVER BACKUP (DEFAULT OFF) -->
+                <div class="panel settings-card cloud-backup-card">
+                  <div class="cloud-backup-head">
+                    <div>
+                      <h3><i>cloud_upload</i> Bulut &amp; Harici Sunucu Yedekleme <span class="mal-api-mode-tag" id="cloudBackupBadge">Kapalı (Varsayılan)</span></h3>
+                      <p class="panel-sub">İsteğe bağlı olarak Google Drive, WebDAV (Nextcloud/NAS), GitHub Gizli Gist, senkronize klasör veya kendi HTTP sunucuna JSON yedeği gönderip geri yükle.</p>
+                    </div>
+                    <label class="pl-switch" title="Bulut / harici sunucu yedeklemeyi aç/kapa">
+                      <input type="checkbox" id="cloudBackupEnabled" />
+                      <span class="pl-slider"></span>
+                    </label>
+                  </div>
+
+                  <div class="cloud-risk-box" id="cloudRiskBox">
+                    <div class="cloud-risk-title"><i>report</i> Güvenlik &amp; Gizlilik Bilgilendirmesi (Kullanıcı İnisiyatifi)</div>
+                    <p>Bu özellik <strong>varsayılan olarak kapalıdır</strong>. Etkinleştirdiğinde kütüphane JSON yedeğin (API anahtarları ve MAL token'ları hariç tutularak) seçtiğin harici servise veya sunucuya gönderilir. Harici servis kullanımı ve olası gizlilik/güvenlik riskleri tamamen kullanıcının kendi sorumluluğundadır.</p>
+                    <label class="w-inline-check" style="margin-top:6px">
+                      <input type="checkbox" id="cloudRiskAccept" />
+                      <span><strong>Anladım, harici sunucu / bulut yedeklemeyi kendi sorumluluğumda etkinleştirmek istiyorum.</strong></span>
+                    </label>
+                  </div>
+
+                  <div id="cloudConfigArea" class="cloud-config-area" style="display:none">
+                    <div class="se-cat-tabs" id="cloudProviderTabs" style="margin-bottom:6px">
+                      <button type="button" class="pill active" data-cb-prov="local_folder"><i>folder</i> Bulut Klasörü</button>
+                      <button type="button" class="pill" data-cb-prov="gdrive"><i>drive_export</i> Google Drive</button>
+                      <button type="button" class="pill" data-cb-prov="webdav"><i>lan</i> WebDAV / NAS</button>
+                      <button type="button" class="pill" data-cb-prov="github_gist"><i>folder_data</i> GitHub Gist</button>
+                      <button type="button" class="pill" data-cb-prov="custom_http"><i>cloud_circle</i> Özel Sunucu</button>
+                    </div>
+
+                    <!-- 1. Local / Synced Cloud Folder -->
+                    <div class="cloud-prov-pane" id="cloudFields_local_folder" data-cb-pane="local_folder">
+                      <label class="settings-field">
+                        <span>Senkronize Klasör Yolu (Google Drive Desktop, OneDrive, Dropbox, Syncthing veya NAS)</span>
+                        <input type="text" id="cbFolderPath" class="text-input text-sm" placeholder="Örn: C:\Users\Kullanici\OneDrive\MedyaGunluguYedek" />
+                      </label>
+                    </div>
+
+                    <!-- 2. Google Drive API v3 OAuth2 -->
+                    <div class="cloud-prov-pane" id="cloudFields_gdrive" data-cb-pane="gdrive" style="display:none">
+                      <div class="settings-status-strip" id="cbGdriveStatusText">Google Drive bağlı değil (Dar kapsamlı <code>drive.file</code> izni kullanılır).</div>
+                      <div class="settings-field-grid">
+                        <label class="settings-field">
+                          <span>Google OAuth Client ID</span>
+                          <input type="password" id="cbGdriveClientId" class="text-input text-sm" placeholder="xxx.apps.googleusercontent.com" autocomplete="off" />
+                        </label>
+                        <label class="settings-field">
+                          <span>Google OAuth Client Secret (Opsiyonel / Masaüstü App)</span>
+                          <input type="password" id="cbGdriveClientSecret" class="text-input text-sm" placeholder="Opsiyonel Client Secret..." autocomplete="off" />
+                        </label>
+                      </div>
+                      <div class="mal-oauth-bar" style="margin-top:6px">
+                        <div class="mal-oauth-redirect">
+                          <span>Redirect URI:</span>
+                          <input type="text" id="cbGdriveRedirectUri" class="text-input text-sm" readonly style="min-width:280px;font-family:monospace;font-size:11px" />
+                          <button type="button" class="btn-ghost btn-xs" id="btnCopyGdriveRedirect" title="Redirect URI kopyala"><i>content_copy</i></button>
+                        </div>
+                        <div class="mal-oauth-actions">
+                          <button type="button" class="btn-primary btn-xs" id="btnGdriveConnect">Google Drive ile Bağlan</button>
+                          <button type="button" class="btn-danger-outline btn-xs" id="btnGdriveDisconnect" style="display:none">Bağlantıyı Kes</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- 3. WebDAV -->
+                    <div class="cloud-prov-pane" id="cloudFields_webdav" data-cb-pane="webdav" style="display:none">
+                      <div class="settings-field-grid">
+                        <label class="settings-field" style="grid-column:1/-1">
+                          <span>WebDAV Klasör URL'si (Nextcloud, ownCloud, Synology, Koofr...)</span>
+                          <input type="url" id="cbWebdavUrl" class="text-input text-sm" placeholder="https://cloud.ornek.com/remote.php/dav/files/kullanici/MedyaGunlugu" />
+                        </label>
+                        <label class="settings-field">
+                          <span>Kullanıcı Adı</span>
+                          <input type="text" id="cbWebdavUser" class="text-input text-sm" placeholder="WebDAV kullanıcı adı..." autocomplete="off" />
+                        </label>
+                        <label class="settings-field">
+                          <span>Uygulama Şifresi / Parola</span>
+                          <input type="password" id="cbWebdavPass" class="text-input text-sm" placeholder="Parola (yedeklerde gizlenir)..." autocomplete="off" />
+                        </label>
+                      </div>
+                    </div>
+
+                    <!-- 4. GitHub Secret Gist -->
+                    <div class="cloud-prov-pane" id="cloudFields_github_gist" data-cb-pane="github_gist" style="display:none">
+                      <div class="settings-field-grid">
+                        <label class="settings-field">
+                          <span>GitHub Personal Access Token (<code>gist</code> yetkili)</span>
+                          <input type="password" id="cbGistToken" class="text-input text-sm" placeholder="ghp_... veya github_pat_..." autocomplete="off" />
+                        </label>
+                        <label class="settings-field">
+                          <span>Gist ID (Opsiyonel — boşsa ilk yedekte yeni gizli Gist açılır)</span>
+                          <input type="text" id="cbGistId" class="text-input text-sm" placeholder="Otomatik dolar veya mevcut Gist ID gir..." />
+                        </label>
+                      </div>
+                    </div>
+
+                    <!-- 5. Custom HTTP Server -->
+                    <div class="cloud-prov-pane" id="cloudFields_custom_http" data-cb-pane="custom_http" style="display:none">
+                      <div class="settings-field-grid">
+                        <label class="settings-field">
+                          <span>Yedek Gönderme URL'si (Upload)</span>
+                          <input type="url" id="cbCustomUrl" class="text-input text-sm" placeholder="https://sunucum.ornek.com/api/medya-backup" />
+                        </label>
+                        <label class="settings-field">
+                          <span>HTTP Metodu</span>
+                          <select id="cbCustomMethod" class="select-input text-sm">
+                            <option value="PUT">PUT (Önerilen — Dosya/Kaynak Güncelle)</option>
+                            <option value="POST">POST (Webhook / API Uç Noktası)</option>
+                          </select>
+                        </label>
+                        <label class="settings-field">
+                          <span>Authorization Başlığı (Opsiyonel)</span>
+                          <input type="password" id="cbCustomAuth" class="text-input text-sm" placeholder="Bearer gizli_token..." autocomplete="off" />
+                        </label>
+                        <label class="settings-field">
+                          <span>Geri Yükleme URL'si (Opsiyonel — boşsa yukarıdaki URL'den GET yapılır)</span>
+                          <input type="url" id="cbCustomRestoreUrl" class="text-input text-sm" placeholder="Boş bırakılabilir..." />
+                        </label>
+                      </div>
+                    </div>
+
+                    <!-- Schedule & Retention -->
+                    <div class="settings-field-grid" style="margin-top:8px">
+                      <label class="settings-field">
+                        <span>Otomatik Yedekleme Zamanlaması</span>
+                        <select id="cbSchedule" class="select-input text-sm">
+                          <option value="manual">Sadece Manuel (Ben Bastığımda)</option>
+                          <option value="daily">Günde 1 Kez Otomatik (Açılışta Kontrol)</option>
+                          <option value="on_start">Her Uygulama Açılışında Otomatik</option>
+                        </select>
+                      </label>
+                      <label class="settings-field">
+                        <span>Tutulacak Son Yedek Sayısı (Rotasyon)</span>
+                        <input type="number" id="cbKeepLast" class="text-input text-sm" min="1" max="30" value="5" />
+                      </label>
+                    </div>
+
+                    <div class="settings-status-strip" id="cloudBackupStatusStrip">Henüz bulut yedeği alınmadı.</div>
+
+                    <div class="settings-actions" style="margin-top:4px">
+                      <button type="button" class="btn-primary btn-sm" id="btnSaveCloudBackup"><i>save</i> Ayarları Kaydet</button>
+                      <button type="button" class="btn-secondary btn-sm" id="btnTestCloudBackup"><i>science</i> Bağlantıyı Test Et</button>
+                      <button type="button" class="btn-primary btn-sm" id="btnUploadCloudBackup"><i>cloud_upload</i> Şimdi Buluta Yedekle</button>
+                      <button type="button" class="btn-secondary btn-sm" id="btnRestoreCloudMerge"><i>cloud_sync</i> Buluttan Geri Yükle (Birleştir)</button>
+                      <button type="button" class="btn-danger-outline btn-xs" id="btnRestoreCloudReplace"><i>cloud_download</i> Buluttan Üzerine Yaz</button>
+                      <button type="button" class="btn-ghost btn-xs" id="btnClearCloudSecrets" title="Kayıtlı tüm bulut parolalarını/token'larını sil"><i>delete</i> Anahtarları Temizle</button>
+                    </div>
+                    <div class="mal-result-banner" id="cloudBackupResult" style="display:none;margin-top:6px"></div>
+                  </div>
+                </div>
+
+                <div class="panel settings-card">
+                  <h3><i>published_with_changes</i> Güncelleme Denetleyici (GitHub Releases)</h3>
+                  <p class="panel-sub">GitHub'da yeni sürüm yayınlandığında sana haber verir ve <strong>Neler Yeni?</strong> notlarını gösterir. Hiçbir dosyayı otomatik indirmez veya kurmaz.</p>
+                  <div class="settings-status-strip" id="updateStatusStrip">Güncelleme durumu kontrol ediliyor...</div>
+                  <div style="margin:8px 0 10px">
+                    <label class="w-inline-check">
+                      <input type="checkbox" id="setAutoCheckUpdates" checked />
+                      <span>Uygulama açılışında GitHub güncellemelerini sessizce kontrol et</span>
+                    </label>
+                  </div>
+                  <div class="settings-actions" style="margin-top:0">
+                    <button type="button" class="btn-primary btn-sm" id="btnCheckUpdatesNow"><i>check_circle_unread</i> Şimdi Kontrol Et</button>
+                    <button type="button" class="btn-secondary btn-sm" id="btnOpenUpdateNotes" style="display:none"><i>family_history</i> Sürüm Notlarını Gör</button>
+                    <button type="button" class="btn-ghost btn-sm" id="btnOpenGithubReleases"><i>deployed_code</i> GitHub Releases ↗</button>
+                  </div>
+                </div>
+
+                <div class="panel settings-card settings-control-card">
+                  <div>
+                    <h3><i>biotech</i> Hızlı Başlangıç / Örnek Veriler</h3>
+                    <p class="panel-sub">Uygulamayı denemek için her kategoriden örnek kayıtlar ekleyebilirsin (istediğin zaman silebilirsin).</p>
+                  </div>
+                  <div class="settings-actions" style="margin-top:0">
+                    <button class="btn-secondary btn-sm" id="btnSeedSamples">Örnek Kayıtlar Ekle</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 5B: DEVICE SYNC (PC <-> ANDROID DIRECT WI-FI) -->

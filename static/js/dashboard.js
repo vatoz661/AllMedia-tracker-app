@@ -22,22 +22,22 @@ function renderDashboard() {
 
   $("#dashboardKpis").innerHTML = `
     <div class="kpi-card" style="--kpi-color:#38bdf8">
-      <div class="kpi-label"><span>Toplam Kayıt</span><span>🗂️</span></div>
+      <div class="kpi-label"><span>Toplam Kayıt</span><span><i>folder_copy</i></span></div>
       <div class="kpi-value">${total}</div>
       <div class="kpi-foot">${state.entries.filter((e) => e.favorite).length} favori yapım</div>
     </div>
     <div class="kpi-card" style="--kpi-color:#10b981">
-      <div class="kpi-label"><span>Bitirilenler</span><span>✅</span></div>
+      <div class="kpi-label"><span>Bitirilenler</span><span><i>check_circle</i></span></div>
       <div class="kpi-value">${completed.length}</div>
       <div class="kpi-foot">${curYear} yılında ${thisYearCompleted.length} yapım bitti</div>
     </div>
     <div class="kpi-card" style="--kpi-color:#a855f7">
-      <div class="kpi-label"><span>Şu An Devam Eden</span><span>⚡</span></div>
+      <div class="kpi-label"><span>Şu An Devam Eden</span><span><i>bolt</i></span></div>
       <div class="kpi-value">${active.length}</div>
       <div class="kpi-foot">${state.entries.filter((e) => e.status === "planned").length} planlanan sırada</div>
     </div>
     <div class="kpi-card" style="--kpi-color:#facc15">
-      <div class="kpi-label"><span>Ortalama Puan</span><span>⭐</span></div>
+      <div class="kpi-label"><span>Ortalama Puan</span><span><i>star</i></span></div>
       <div class="kpi-value">${avgRating}</div>
       <div class="kpi-foot">${rated.length} puanlanmış kayıt</div>
     </div>
@@ -48,12 +48,12 @@ function renderDashboard() {
   if (!active.length) {
     activeWrap.innerHTML = `
       <div class="empty-state" style="padding:28px 16px">
-        <div class="empty-icon">🎮</div>
+        <div class="empty-icon"><i>stadia_controller</i></div>
         <h3>Şu an devam eden kayıt yok</h3>
         <p>Oynadığın bir oyun, izlediğin bir dizi/anime ya da okuduğun bir kitabı ekleyerek başla.</p>
         <div class="empty-actions">
           <button class="btn-primary btn-sm" id="dashEmptyAdd">+ Yeni Kayıt Ekle</button>
-          ${total === 0 ? `<button class="btn-secondary btn-sm" id="dashEmptySeed">✨ Örnek Verilerle Dene</button>` : ""}
+          ${total === 0 ? `<button class="btn-secondary btn-sm" id="dashEmptySeed"><i>auto_awesome</i> Örnek Verilerle Dene</button>` : ""}
         </div>
       </div>`;
     $("#dashEmptyAdd")?.addEventListener("click", () => actions.openEntryModal());
@@ -79,9 +79,9 @@ function renderDashboard() {
             ${e.progress_total > 0 ? `<div class="prog-bar-wrap"><div class="prog-bar-fill" style="width:${pct}%"></div></div>` : ""}
           </div>
           <div class="mini-actions">
-            <button class="btn-secondary btn-xs" data-search-id="${e.id}" title="Arama motorunda ara">🔎</button>
+            <button class="btn-secondary btn-xs" data-search-id="${e.id}" title="Arama motorunda ara"><i>search</i></button>
             <button class="btn-secondary btn-xs" data-inc-id="${e.id}" title="İlerlemeyi +1 artır">+1</button>
-            <button class="btn-secondary btn-xs" data-done-id="${e.id}" title="Bugün bitirdi olarak işaretle">✅</button>
+            <button class="btn-secondary btn-xs" data-done-id="${e.id}" title="Bugün bitirdi olarak işaretle"><i>check_circle</i></button>
           </div>
         </div>`;
     }).join("");
@@ -111,13 +111,14 @@ function renderDashboard() {
           </div>
           <div class="mini-actions">
             ${e.rating > 0 ? `<span class="rating-badge btn-secondary">★ ${formatNumber(e.rating)}</span>` : ""}
-            <button class="btn-secondary btn-xs" data-search-id="${e.id}" title="Arama motorunda ara">🔎</button>
+            <button class="btn-secondary btn-xs" data-search-id="${e.id}" title="Arama motorunda ara"><i>search</i></button>
           </div>
         </div>`;
     }).join("");
   }
 
   // Category Overview Grid (6 classic media categories)
+  const isEn = state.prefs?.language === "en";
   $("#dashboardCatGrid").innerHTML = CLASSIC_CATEGORIES.map((key) => {
     const cat = CATEGORIES[key];
     const items = state.entries.filter((e) => e.category === key);
@@ -130,8 +131,8 @@ function renderDashboard() {
           <span class="cat-stat-total">${items.length}</span>
         </div>
         <div class="cat-stat-nums">
-          <span>✅ ${doneCount} bitti</span>
-          <span>⚡ ${actCount} devam</span>
+          <span><i>check_circle</i> ${doneCount} ${isEn ? "done" : "bitti"}</span>
+          <span><i>bolt</i> ${actCount} ${isEn ? "active" : "devam"}</span>
         </div>
       </div>`;
   }).join("");
@@ -164,22 +165,22 @@ function renderStats() {
 
   $("#statsKpis").innerHTML = `
     <div class="kpi-card" style="--kpi-color:#10b981">
-      <div class="kpi-label"><span>Bitirilen Yapım</span><span>✅</span></div>
+      <div class="kpi-label"><span>Bitirilen Yapım</span><span><i>check_circle</i></span></div>
       <div class="kpi-value">${completed.length}</div>
       <div class="kpi-foot">Toplam ${scoped.length} kayıt içinde</div>
     </div>
     <div class="kpi-card" style="--kpi-color:#facc15">
-      <div class="kpi-label"><span>Ortalama Puan</span><span>⭐</span></div>
+      <div class="kpi-label"><span>Ortalama Puan</span><span><i>star</i></span></div>
       <div class="kpi-value">${avgRating}</div>
       <div class="kpi-foot">${scoped.filter((e) => e.favorite).length} favori seçildi</div>
     </div>
     <div class="kpi-card" style="--kpi-color:#38bdf8">
-      <div class="kpi-label"><span>Toplam Oyun Süresi</span><span>🎮</span></div>
+      <div class="kpi-label"><span>Toplam Oyun Süresi</span><span><i>stadia_controller</i></span></div>
       <div class="kpi-value">${formatNumber(totalGameHours)}<small style="font-size:14px;font-weight:600;color:var(--text-muted)"> saat</small></div>
       <div class="kpi-foot">Oyun kategorisindeki süre toplamı</div>
     </div>
     <div class="kpi-card" style="--kpi-color:#a855f7">
-      <div class="kpi-label"><span>Ort. Bitirme Süresi</span><span>⏱️</span></div>
+      <div class="kpi-label"><span>Ort. Bitirme Süresi</span><span><i>timer</i></span></div>
       <div class="kpi-value">${avgDays !== null ? avgDays + " gün" : "—"}</div>
       <div class="kpi-foot">${durations.length} tarihli tamamlama</div>
     </div>

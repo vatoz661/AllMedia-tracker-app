@@ -65,6 +65,8 @@ function renderAppPreferencesUi() {
   $$("#prefThemePicker [data-pref-theme]").forEach((b) => b.classList.toggle("active", b.dataset.prefTheme === (p.theme || "dark")));
   $$("#prefDensityPicker [data-pref-density]").forEach((b) => b.classList.toggle("active", b.dataset.prefDensity === (p.card_density || "normal")));
   $$("#prefFontScalePicker [data-pref-font]").forEach((b) => b.classList.toggle("active", b.dataset.prefFont === (p.font_scale || "normal")));
+  $$("#prefLayoutModePicker [data-pref-layout]").forEach((b) => b.classList.toggle("active", b.dataset.prefLayout === (p.layout_mode || "auto")));
+  if ($("#prefAutoMiniSidebar")) $("#prefAutoMiniSidebar").checked = p.auto_mini_sidebar !== false;
   if ($("#prefReduceMotion")) $("#prefReduceMotion").checked = Boolean(p.reduce_motion);
   if ($("#prefStartupView")) $("#prefStartupView").value = p.startup_view || "dashboard";
   if ($("#prefLibMode")) $("#prefLibMode").value = p.default_library_mode || "grid";
@@ -149,8 +151,8 @@ async function loadBrowserSettings() {
       });
       const wvText = browserInfoCache.has_pywebview ? " · WebView2 hazır ✓" : "";
       summaryEl.textContent = names.length
-        ? `🔍 Algılananlar (${names.length}): ${names.join(", ")}${wvText}`
-        : `🔍 Özel tarayıcı algılanmadı (Sistem varsayılanı kullanılacak${wvText})`;
+        ?`Algılananlar (${names.length}): ${names.join(", ")}${wvText}`
+        : `Özel tarayıcı algılanmadı (Sistem varsayılanı kullanılacak${wvText})`;
     }
 
     const cfg = browserInfoCache.settings;
@@ -174,10 +176,10 @@ async function loadBrowserSettings() {
     const oauthSel = $("#setOauthBrowser");
     if (oauthSel) {
       oauthSel.innerHTML =
-        `<option value="system">🌐 Sistem Varsayılan Tarayıcısı (Önerilen — Mevcut Oturum &amp; reCAPTCHA Uyumlu)</option>` +
+        `<option value="system"> Sistem Varsayılan Tarayıcısı (Önerilen — Mevcut Oturum &amp; reCAPTCHA Uyumlu)</option>`+
         installed.map((b) => `<option value="${escOpt(b.id)}">${escOpt(b.name)} (Normal Profil — Mevcut Oturum)</option>`).join("") +
-        `<option value="chromium_clean">⚡ İzole Chromium Penceresi (İsteğe Bağlı — Çerezsiz)</option>` +
-        `<option value="webview">🪟 Dahili WebView2 Penceresi (İsteğe Bağlı — Çerezsiz)</option>`;
+        `<option value="chromium_clean"> İzole Chromium Penceresi (İsteğe Bağlı — Çerezsiz)</option>`+
+        `<option value="webview"> Dahili WebView2 Penceresi (İsteğe Bağlı — Çerezsiz)</option>`;
       const savedOauth = (!cfg.oauth_browser || cfg.oauth_browser === "auto") ? "system" : cfg.oauth_browser;
       oauthSel.value = savedOauth;
     }
@@ -263,7 +265,7 @@ async function loadMalSyncStatus() {
     if (apiCfg.oauth_connected) {
       badge.textContent = `OAuth2 Bağlı${apiCfg.oauth_username ? ` (@${apiCfg.oauth_username})` : ""} · ${s.linked_count} kayıt`;
       if (modeTag) {
-        modeTag.textContent = `✅ Bağlı${apiCfg.oauth_username ? ` (@${apiCfg.oauth_username})` : ""}${sourceLabel ? ` · ${sourceLabel}` : ""}`;
+        modeTag.textContent = `Bağlı${apiCfg.oauth_username ?`(@${apiCfg.oauth_username})` : ""}${sourceLabel ?` · ${sourceLabel}` : ""}`;
         modeTag.className = "mal-api-mode-tag is-active";
       }
       if (pullHint) pullHint.textContent = "(Resmi MAL API v2 · OAuth2 aktif)";
@@ -271,8 +273,8 @@ async function loadMalSyncStatus() {
       badge.textContent = `Tek Tık Bağlantı Hazır · ${s.linked_count} kayıt${s.last_sync ? ` · Son: ${s.last_sync.slice(0, 16)}` : ""}`;
       if (modeTag) {
         modeTag.textContent = apiCfg.client_source === "builtin"
-          ? "✅ Tek Tık Bağlantı Hazır (Ortak Uygulama)"
-          : `✅ API v2 Hazır (${apiCfg.client_id_preview})`;
+          ?"Tek Tık Bağlantı Hazır (Ortak Uygulama)"
+          : `API v2 Hazır (${apiCfg.client_id_preview})`;
         modeTag.className = "mal-api-mode-tag is-active";
       }
       if (pullHint) pullHint.textContent = "(Resmi MAL API v2 aktif)";
@@ -298,7 +300,7 @@ async function loadMalSyncStatus() {
     const chip = $("#malConnectedAccountChip");
     if (chip) {
       if (apiCfg.oauth_connected) {
-        chip.textContent = `✅ @${apiCfg.oauth_username || "MyAnimeList"}${sourceLabel ? ` · ${sourceLabel}` : ""}`;
+        chip.textContent = ` @${apiCfg.oauth_username || "MyAnimeList"}${sourceLabel ?` · ${sourceLabel}` : ""}`;
         chip.style.display = "inline-flex";
       } else {
         chip.style.display = "none";
@@ -436,12 +438,12 @@ async function exportMalXml(mediaType) {
       ? ` (${res.skipped_unlinked} kayıt MAL ID'siz olduğu için atlandı)`
       : "";
     showMalResult(
-      `✅ ${res.exported_count} MAL ${kind} kaydı "${res.filename}" olarak indirildi${skipNote}! Bu dosyayı OAuth2 gerekmeden doğrudan myanimelist.net/import.php sayfasına yükleyebilirsin.`,
+      `<i>check_circle</i> ${res.exported_count} MAL ${kind} kaydı "${res.filename}" olarak indirildi${skipNote}! Bu dosyayı OAuth2 gerekmeden doğrudan myanimelist.net/import.php sayfasına yükleyebilirsin.`,
       false
     );
-    toast(`${res.exported_count} ${kind} MAL XML olarak indirildi ⬇️`, "success");
+    toast(`${res.exported_count} ${kind} MAL XML olarak indirildi`, "success");
   } catch (err) {
-    showMalResult(`⚠️ ${err.message}`, true);
+    showMalResult(` ${err.message}`, true);
     toast(err.message, "error");
   }
 }
@@ -454,20 +456,20 @@ async function testMalApiConnection() {
   }
   const btn = $("#btnTestMalApi");
   btn.disabled = true;
-  btn.textContent = "⏳ Test...";
+  btn.textContent = "Test...";
   try {
     const res = await api("/api/sync/mal/test", {
       method: "POST",
       body: JSON.stringify({ client_id: cidTyped }),
     });
-    showMalResult(res.message || "✅ MAL API v2 bağlantısı başarılı!", false);
+    showMalResult(res.message || "MAL API v2 bağlantısı başarılı!", false);
     toast("MAL API v2 testi başarılı ✓", "success");
   } catch (err) {
-    showMalResult(`⚠️ ${err.message}`, true);
+    showMalResult(` ${err.message}`, true);
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "🧪 Test Et";
+    btn.textContent = "Test Et";
   }
 }
 
@@ -481,7 +483,7 @@ async function clearMalApiCredentials() {
     if ($("#malApiClientId")) $("#malApiClientId").value = "";
     if ($("#malApiClientSecret")) $("#malApiClientSecret").value = "";
     await loadMalSyncStatus();
-    showMalResult("🗑️ MAL API anahtarları temizlendi (API'siz moda dönüldü).", false);
+    showMalResult("MAL API anahtarları temizlendi (API'siz moda dönüldü).", false);
     toast("MAL API anahtarları temizlendi.", "info");
   } catch (err) {
     toast(err.message, "error");
@@ -491,15 +493,15 @@ async function clearMalApiCredentials() {
 function formatAttemptStageBadge(stage) {
   switch (stage) {
     case "connected":
-      return `<span style="color:#4ade80;font-weight:700">✅ Bağlandı</span>`;
+      return `<span style="color:#4ade80;font-weight:700"><i>check_circle</i> Bağlandı</span>`;
     case "waiting_for_callback":
-      return `<span style="color:#fbbf24;font-weight:700">⏳ Callback Bekleniyor</span>`;
+      return `<span style="color:#fbbf24;font-weight:700"><i>hourglass_top</i> Callback Bekleniyor</span>`;
     case "mal_returned_error":
-      return `<span style="color:#f87171;font-weight:700">❌ MAL İzin Hatası Döndürdü</span>`;
+      return `<span style="color:#f87171;font-weight:700"><i>cancel</i> MAL İzin Hatası Döndürdü</span>`;
     case "state_mismatch_or_expired":
-      return `<span style="color:#fb923c;font-weight:700">⚠️ Eski / Süresi Dolmuş Sekme</span>`;
+      return `<span style="color:#fb923c;font-weight:700"><i>warning</i> Eski / Süresi Dolmuş Sekme</span>`;
     case "token_exchange_failed":
-      return `<span style="color:#f87171;font-weight:700">❌ Token Takası Başarısız</span>`;
+      return `<span style="color:#f87171;font-weight:700"><i>cancel</i> Token Takası Başarısız</span>`;
     default:
       return `<span style="color:#94a3b8">${escOpt(stage || "Beklemede")}</span>`;
   }
@@ -519,7 +521,7 @@ function renderOauthAttemptBoxHtml(attempt) {
   return `
     <div style="display:flex;flex-direction:column;gap:5px">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-        <div><strong>📡 Son OAuth2 Denemesi:</strong> ${formatAttemptStageBadge(attempt.stage)}</div>
+        <div><strong><i>wifi_tethering</i> Son OAuth2 Denemesi:</strong> ${formatAttemptStageBadge(attempt.stage)}</div>
         <div style="font-size:11.5px;color:var(--text-muted)">Tarayıcı: <strong>${escOpt(attempt.browser_used || "Sistem")}</strong>${isoBadge} · Callback: ${cbText}</div>
       </div>
       <div style="color:#e2e8f0">${escOpt(attempt.diagnosis_tr || "")}</div>
@@ -538,7 +540,7 @@ async function openMalLoginStep1() {
       `① MyAnimeList giriş sayfası (${label}) açıldı. Tarayıcıda hesabına giriş yaptıktan (veya zaten oturumunun açık olduğunu gördükten) sonra "② İzin Sayfasını Aç (OAuth2)" butonuna tıkla — şifre ekranına hiç uğramadan doğrudan Allow (İzin Ver) sayfası açılacak!`,
       false
     );
-    toast(`MAL giriş sayfası açıldı (${label}) 🔐`, "info");
+    toast(`MAL giriş sayfası açıldı (${label})`, "info");
   } catch (err) {
     toast(err.message, "error");
   }
@@ -555,11 +557,11 @@ async function runMalOauthDiagnostics() {
   }
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ Teşhis ediliyor...";
+    btn.textContent = "Teşhis ediliyor...";
   }
   if (panel) {
     panel.style.display = "block";
-    panel.innerHTML = `<span style="color:var(--text-muted)">🩺 Google reCAPTCHA v3, gstatic, MyAnimeList giriş sayfası, Client ID ve yerel port kontrol ediliyor...</span>`;
+    panel.innerHTML = `<span style="color:var(--text-muted)"><i>monitor_heart</i> Google reCAPTCHA v3, gstatic, MyAnimeList giriş sayfası, Client ID ve yerel port kontrol ediliyor...</span>`;
   }
   try {
     const res = await api("/api/sync/mal/oauth/diagnose", {
@@ -567,7 +569,7 @@ async function runMalOauthDiagnostics() {
       body: JSON.stringify({ client_id: cidTyped, redirect_uri: ruriTyped }),
     });
     if (panel) {
-      const iconFor = (st) => (st === "ok" ? "✅" : st === "warn" ? "⚠️" : "❌");
+      const iconFor = (st) => (st === "ok" ?"" : st === "warn" ?"" : "");
       const colorFor = (st) => (st === "ok" ? "#4ade80" : st === "warn" ? "#fbbf24" : "#f87171");
       const rowsHtml = (res.checks || [])
         .map(
@@ -595,16 +597,16 @@ async function runMalOauthDiagnostics() {
         panel.style.display = "none";
       });
     }
-    toast(res.has_blocker ? "Teşhis tamamlandı: Engel tespit edildi ⚠️" : "Teşhis tamamlandı: Ağ & reCAPTCHA erişimi temiz ✓", res.has_blocker ? "error" : "success");
+    toast(res.has_blocker ?"Teşhis tamamlandı: Engel tespit edildi" : "Teşhis tamamlandı: Ağ & reCAPTCHA erişimi temiz ✓", res.has_blocker ?"error" : "success");
   } catch (err) {
     if (panel) {
-      panel.innerHTML = `<span style="color:#fca5a5">⚠️ Teşhis çalıştırılamadı: ${escOpt(err.message)}</span>`;
+      panel.innerHTML = `<span style="color:#fca5a5"><i>warning</i> Teşhis çalıştırılamadı: ${escOpt(err.message)}</span>`;
     }
     toast(err.message, "error");
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "🩺 Giriş & reCAPTCHA Teşhisi";
+      btn.textContent = "Giriş & reCAPTCHA Teşhisi";
     }
   }
 }
@@ -629,34 +631,34 @@ async function startMalOauthFlow(browserMode = "default") {
     const openedLabel = res.opened_with?.label || "Sistem Varsayılan Tarayıcısı";
     const installed = browserInfoCache.installed_browsers || [];
     const pickerOpts = [
-      `<option value="system">🌐 Sistem Varsayılanı (Mevcut Oturum)</option>`,
+      `<option value="system"> Sistem Varsayılanı (Mevcut Oturum)</option>`,
       ...installed.map((b) => `<option value="${escOpt(b.id)}">${escOpt(b.name)} (Normal Profil)</option>`),
-      `<option value="chromium_clean">⚡ İzole Chromium (İsteğe Bağlı — Çerezsiz)</option>`,
-      `<option value="webview">🪟 Dahili WebView2 (İsteğe Bağlı — Çerezsiz)</option>`,
+      `<option value="chromium_clean"> İzole Chromium (İsteğe Bağlı — Çerezsiz)</option>`,
+      `<option value="webview"> Dahili WebView2 (İsteğe Bağlı — Çerezsiz)</option>`,
     ].join("");
     const el = $("#malResultBanner");
     if (el) {
       el.className = "mal-result-banner";
       el.innerHTML = `
         <div style="display:flex;flex-direction:column;gap:8px">
-          <span>🔐 İzin sayfası <strong>${escOpt(openedLabel)}</strong> ile açıldı. <strong>Şifre ekranı döngüye girerse:</strong> önce <strong>① MAL'da Oturum Aç</strong> ile tarayıcıda giriş yap, sonra aşağıdaki linki aynı tarayıcıya yapıştır:</span>
+          <span><i>vpn_key</i> İzin sayfası <strong>${escOpt(openedLabel)}</strong> ile açıldı. <strong>Şifre ekranı döngüye girerse:</strong> önce <strong>① MAL'da Oturum Aç</strong> ile tarayıcıda giriş yap, sonra aşağıdaki linki aynı tarayıcıya yapıştır:</span>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
             <input type="text" id="malAuthUrlCopyInput" class="text-input text-sm" readonly style="flex:1;min-width:210px;font-family:monospace;font-size:11px" value="${escOpt(res.auth_url)}" />
-            <button type="button" class="btn-primary btn-xs" id="btnCopyMalAuthUrl">📋 Linki Kopyala</button>
+            <button type="button" class="btn-primary btn-xs" id="btnCopyMalAuthUrl"><i>content_copy</i> Linki Kopyala</button>
             <button type="button" class="btn-secondary btn-xs" id="btnMalBannerLogin">① MAL'da Oturum Aç</button>
             <select id="malOauthBrowserPick" class="select-input text-sm" style="max-width:210px;padding:3px 6px;font-size:11.5px">${pickerOpts}</select>
             <button type="button" class="btn-ghost btn-xs" id="btnMalOauthPickGo">Farklı Aç ↗</button>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-top:4px;border-top:1px solid rgba(255,255,255,0.08)">
             <input type="text" id="malManualCallbackInput" class="text-input text-sm" style="flex:1;min-width:240px;font-family:monospace;font-size:11px" placeholder="Otomatik yönlendirme olmazsa adres çubuğundaki callback URL'sini veya code değerini yapıştır..." />
-            <button type="button" class="btn-secondary btn-xs" id="btnMalManualComplete">✅ Manuel Tamamla</button>
+            <button type="button" class="btn-secondary btn-xs" id="btnMalManualComplete"><i>check_circle</i> Manuel Tamamla</button>
           </div>
         </div>`;
       el.style.display = "block";
       $("#btnCopyMalAuthUrl")?.addEventListener("click", async () => {
         try {
           await navigator.clipboard.writeText(res.auth_url);
-          toast("OAuth2 izin linki kopyalandı — giriş yaptığın tarayıcıya yapıştır 📋", "success");
+          toast("OAuth2 izin linki kopyalandı — giriş yaptığın tarayıcıya yapıştır", "success");
         } catch {
           $("#malAuthUrlCopyInput")?.select();
         }
@@ -683,7 +685,7 @@ async function startMalOauthFlow(browserMode = "default") {
           }
           await loadMalSyncStatus();
           if ($("#malDiagPanel")) $("#malDiagPanel").style.display = "none";
-          showMalResult(`✅ MyAnimeList OAuth2 bağlantısı manuel olarak tamamlandı (@${done.username || "bağlı"})!`, false);
+          showMalResult(`MyAnimeList OAuth2 bağlantısı manuel olarak tamamlandı (@${done.username || "bağlı"})!`, false);
           toast("MAL hesabı bağlandı ✓", "success");
         } catch (mErr) {
           toast(mErr.message, "error");
@@ -697,7 +699,7 @@ async function startMalOauthFlow(browserMode = "default") {
       diagPanel.style.display = "block";
     }
 
-    toast(`MAL OAuth2 izin sayfası açıldı: ${openedLabel} 🔐`, "info");
+    toast(`MAL OAuth2 izin sayfası açıldı: ${openedLabel} `, "info");
 
     if (malOauthPollTimer) {
       clearInterval(malOauthPollTimer);
@@ -718,19 +720,19 @@ async function startMalOauthFlow(browserMode = "default") {
       if (st?.api?.oauth_connected) {
         clearInterval(malOauthPollTimer);
         malOauthPollTimer = null;
-        showMalResult(`✅ MyAnimeList OAuth2 bağlantısı tamamlandı (@${st.api.oauth_username || "bağlı"})! Artık gizli listeleri okuyabilir ve 2 yönlü senkronizasyon yapabilirsin.`, false);
+        showMalResult(`MyAnimeList OAuth2 bağlantısı tamamlandı (@${st.api.oauth_username || "bağlı"})! Artık gizli listeleri okuyabilir ve 2 yönlü senkronizasyon yapabilirsin.`, false);
         toast("MAL hesabı bağlandı ✓", "success");
       } else if (latest && ["mal_returned_error", "token_exchange_failed", "state_mismatch_or_expired"].includes(latest.stage)) {
         clearInterval(malOauthPollTimer);
         malOauthPollTimer = null;
-        showMalResult(`⚠️ ${latest.diagnosis_tr}`, true);
+        showMalResult(` ${latest.diagnosis_tr}`, true);
       } else if (tries >= 36) {
         clearInterval(malOauthPollTimer);
         malOauthPollTimer = null;
       }
     }, 2500);
   } catch (err) {
-    showMalResult(`⚠️ ${err.message}`, true);
+    showMalResult(` ${err.message}`, true);
     toast(err.message, "error");
   }
 }
@@ -750,7 +752,7 @@ async function handleMalSyncAll() {
   const btn = $("#btnMalSyncAll");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ MAL ile eşitleniyor...";
+    btn.textContent = "MAL ile eşitleniyor...";
   }
   try {
     const res = await api("/api/sync/mal/sync-all", {
@@ -764,19 +766,19 @@ async function handleMalSyncAll() {
     await actions.loadEntries();
     await loadMalSyncStatus();
     const parts = [];
-    if (res.pushed > 0) parts.push(`⬆️ ${res.pushed} yerel değişiklik MAL'a gönderildi`);
-    parts.push(`📥 ${res.added || 0} yeni · 🔄 ${res.updated || 0} güncellendi`);
+    if (res.pushed > 0) parts.push(` ${res.pushed} yerel değişiklik MAL'a gönderildi`);
+    parts.push(` ${res.added || 0} yeni · ${res.updated || 0} güncellendi`);
     const hasWarn = (res.push_failed > 0) || (Array.isArray(res.warnings) && res.warnings.length > 0);
     const extraWarn = res.push_failed > 0 ? ` (${res.push_failed} gönderim hatası)` : "";
-    showMalResult(`✅ MAL eşitleme tamamlandı (@${res.username || "bağlı"}): ${parts.join(" · ")}${extraWarn}.`, hasWarn);
+    showMalResult(`MAL eşitleme tamamlandı (@${res.username || "bağlı"}): ${parts.join(" · ")}${extraWarn}.`, hasWarn);
     toast("MAL ile eşitleme tamamlandı ✓", hasWarn ? "info" : "success");
   } catch (err) {
-    showMalResult(`⚠️ ${err.message}`, true);
+    showMalResult(` ${err.message}`, true);
     toast(err.message, "error");
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "🔄 MAL ile Eşitle";
+      btn.textContent = "MAL ile Eşitle";
     }
   }
 }
@@ -784,22 +786,22 @@ async function handleMalSyncAll() {
 async function handleMalPushAll() {
   const btn = $("#btnMalPushAll");
   btn.disabled = true;
-  btn.textContent = "⏳ MAL'a gönderiliyor...";
+  btn.textContent = "MAL'a gönderiliyor...";
   try {
     const res = await api("/api/sync/mal/push", {
       method: "POST",
       body: JSON.stringify({ limit: 50 }),
     });
     const warn = res.failed > 0 ? ` (${res.failed} hata)` : "";
-    showMalResult(`⬆️ ${res.pushed} / ${res.total} bağlı kayıt MyAnimeList'e gönderildi${warn}.`, res.failed > 0);
-    toast(`${res.pushed} kayıt MAL'a gönderildi ⬆️`, res.failed > 0 ? "info" : "success");
+    showMalResult(` ${res.pushed} / ${res.total} bağlı kayıt MyAnimeList'e gönderildi${warn}.`, res.failed > 0);
+    toast(`${res.pushed} kayıt MAL'a gönderildi`, res.failed > 0 ?"info" : "success");
     await loadMalSyncStatus();
   } catch (err) {
-    showMalResult(`⚠️ ${err.message}`, true);
+    showMalResult(` ${err.message}`, true);
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "⬆️ Tümünü MAL'a Gönder";
+    btn.textContent = "Tümünü MAL'a Gönder";
   }
 }
 
@@ -826,7 +828,7 @@ async function runMalAutoSyncIfEnabled() {
     await actions.loadEntries();
     if ((res.added || 0) > 0 || (res.updated || 0) > 0 || (res.pushed || 0) > 0) {
       const pushTxt = res.pushed > 0 ? `, ${res.pushed} gönderildi` : "";
-      toast(`🌸 MAL otomatik eşitlendi (${res.added || 0} yeni, ${res.updated || 0} güncel${pushTxt})`, "info");
+      toast(`MAL otomatik eşitlendi (${res.added || 0} yeni, ${res.updated || 0} güncel${pushTxt})`, "info");
     }
   } catch {
     // silent background auto-sync
@@ -855,7 +857,7 @@ async function handleMalUsernameSync(ev) {
 
   const btn = $("#btnMalSyncUser");
   btn.disabled = true;
-  btn.textContent = "⏳ MAL'dan çekiliyor...";
+  btn.textContent = "MAL'dan çekiliyor...";
   try {
     const res = await api("/api/sync/mal/username", {
       method: "POST",
@@ -864,18 +866,18 @@ async function handleMalUsernameSync(ev) {
     const warnSuffix = res.warnings?.length ? ` (Uyarı: ${res.warnings.join(" | ")})` : "";
     const engLbl = res.method_label ? ` [${res.method_label}]` : "";
     showMalResult(
-      `✅ ${res.username || "MAL"} senkronize edildi${engLbl}: ${res.added} yeni eklendi, ${res.updated} güncellendi, ${res.skipped} atlandı (Toplam ${res.total} kayıt).${warnSuffix}`,
+      `<i>check_circle</i> ${res.username || "MAL"} senkronize edildi${engLbl}: ${res.added} yeni eklendi, ${res.updated} güncellendi, ${res.skipped} atlandı (Toplam ${res.total} kayıt).${warnSuffix}`,
       Boolean(res.warnings?.length)
     );
     toast(`MAL senkronizasyonu tamamlandı (${res.added} yeni, ${res.updated} güncel) ✓`, "success");
     await actions.loadEntries();
     await loadMalSyncStatus();
   } catch (err) {
-    showMalResult(`⚠️ ${err.message}`, true);
+    showMalResult(` ${err.message}`, true);
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "🔄 MAL'dan Senkronize Et";
+    btn.textContent = "MAL'dan Senkronize Et";
   }
 }
 
@@ -884,7 +886,7 @@ async function handleMalXmlUpload(file) {
   const mode = $("#malSyncMode").value;
   const lbl = $("#lblMalXmlUpload");
   lbl.style.opacity = "0.65";
-  showMalResult(`⏳ "${file.name}" ayrıştırılıyor...`, false);
+  showMalResult(` "${file.name}"ayrıştırılıyor...`, false);
   try {
     const b64 = await new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -898,13 +900,13 @@ async function handleMalXmlUpload(file) {
     });
     const kind = res.media_type === "manga" ? "Manga" : "Anime";
     showMalResult(
-      `✅ MAL ${kind} XML aktarıldı: ${res.added} yeni eklendi, ${res.updated} güncellendi, ${res.skipped} atlandı (Toplam ${res.total} kayıt).`
+      `<i>check_circle</i> MAL ${kind} XML aktarıldı: ${res.added} yeni eklendi, ${res.updated} güncellendi, ${res.skipped} atlandı (Toplam ${res.total} kayıt).`
     );
     toast(`MAL ${kind} listesi aktarıldı ✓`, "success");
     await actions.loadEntries();
     await loadMalSyncStatus();
   } catch (err) {
-    showMalResult(`⚠️ ${err.message}`, true);
+    showMalResult(` ${err.message}`, true);
     toast(err.message, "error");
   } finally {
     lbl.style.opacity = "1";
@@ -914,7 +916,7 @@ async function handleMalXmlUpload(file) {
 async function handleMalFillCovers() {
   const btn = $("#btnMalFillCovers");
   btn.disabled = true;
-  btn.textContent = "⏳ Kapaklar çekiliyor...";
+  btn.textContent = "Kapaklar çekiliyor...";
   try {
     const res = await api("/api/sync/mal/fill-covers", {
       method: "POST",
@@ -927,7 +929,7 @@ async function handleMalFillCovers() {
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "🖼️ Eksik Kapakları Çek";
+    btn.textContent = "Eksik Kapakları Çek";
   }
 }
 
@@ -941,7 +943,7 @@ async function exportJsonBackup() {
     a.download = `medya-gunlugu-yedek-${todayStr()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    toast("Tam yedek (JSON) indirildi 💾", "success");
+    toast("Tam yedek (JSON) indirildi", "success");
   } catch (err) {
     toast(err.message, "error");
   }
@@ -977,7 +979,7 @@ function exportCsvBackup() {
   a.download = `medya-gunlugu-${todayStr()}.csv`;
   a.click();
   URL.revokeObjectURL(url);
-  toast("CSV dosyası indirildi 📄", "success");
+  toast("CSV dosyası indirildi", "success");
 }
 
 async function handleImportJsonFile(file, mode) {
@@ -1004,7 +1006,7 @@ async function handleImportJsonFile(file, mode) {
 async function seedSampleData() {
   try {
     const res = await api("/api/seed-sample", { method: "POST" });
-    toast(`${res.added} örnek kayıt eklendi ✨`, "success");
+    toast(`${res.added} örnek kayıt eklendi`, "success");
     await actions.loadEntries();
   } catch (err) {
     toast(err.message, "error");
@@ -1026,8 +1028,8 @@ async function loadCoverSettingsAndAudit() {
       updateMediaNavBadge();
       const remoteTxt = remote > 0 ? ` · ${remote} harici` : "";
       $("#coverAuditText").textContent = upgradeable_count > 0
-        ? `📊 ${vertical} dikey${remoteTxt} · ${horizontal} yatay · ${missing} eksik kapak (${upgradeable_count} kayıt dikeye yükseltilebilir)`
-        : `✅ Harika! Arşivindeki yerel kapakların tamamı dikey (${vertical} dikey${remoteTxt}).`;
+        ?` ${vertical} dikey${remoteTxt} · ${horizontal} yatay · ${missing} eksik kapak (${upgradeable_count} kayıt dikeye yükseltilebilir)`
+        : `Harika! Arşivindeki yerel kapakların tamamı dikey (${vertical} dikey${remoteTxt}).`;
       const btn = $("#btnUpgradeVerticalCovers");
       if (btn) btn.disabled = upgradeable_count === 0;
     }
@@ -1053,7 +1055,7 @@ async function handleUpgradeVerticalCovers() {
   const btn = $("#btnUpgradeVerticalCovers");
   const banner = $("#coverUpgradeResult");
   btn.disabled = true;
-  btn.textContent = "⏳ Dikey kapaklar aranıyor...";
+  btn.textContent = "Dikey kapaklar aranıyor...";
   if (banner) banner.style.display = "none";
   try {
     const res = await api("/api/covers/upgrade-vertical", {
@@ -1063,18 +1065,18 @@ async function handleUpgradeVerticalCovers() {
     await actions.loadEntries();
     await loadCoverSettingsAndAudit();
     const msg = res.upgraded > 0
-      ? `✅ ${res.checked} kayıt tarandı: ${res.upgraded} kapak yüksek çözünürlüklü dikey afişe yükseltildi!${res.remaining > 0 ? ` (${res.remaining} kayıt kaldı)` : ""}`
+      ?` ${res.checked} kayıt tarandı: ${res.upgraded} kapak yüksek çözünürlüklü dikey afişe yükseltildi!${res.remaining > 0 ?`(${res.remaining} kayıt kaldı)` : ""}`
       : `ℹ️ ${res.checked} kayıt tarandı ama daha iyi dikey kapak bulunamadı (SteamGridDB anahtarı eklersen daha fazla oyun kapağı bulunabilir).`;
     if (banner) {
       banner.textContent = msg;
       banner.className = `mal-result-banner${res.upgraded === 0 ? " warn" : ""}`;
       banner.style.display = "block";
     }
-    toast(res.upgraded > 0 ? `${res.upgraded} kapak dikeye yükseltildi 🖼️` : "Yeni dikey kapak bulunamadı.", res.upgraded > 0 ? "success" : "info");
+    toast(res.upgraded > 0 ?`${res.upgraded} kapak dikeye yükseltildi` : "Yeni dikey kapak bulunamadı.", res.upgraded > 0 ?"success" : "info");
   } catch (err) {
     toast("Kapak yükseltme hatası: " + err.message, "error");
   } finally {
-    btn.textContent = "🖼️ Yatay / Eksik Kapakları Dikeye Yükselt";
+    btn.textContent = "Yatay / Eksik Kapakları Dikeye Yükselt";
     await loadCoverSettingsAndAudit();
   }
 }
@@ -1086,8 +1088,8 @@ function updateMissingReleaseDatesUi() {
   mediaMissingDatesCount = missing;
   updateMediaNavBadge();
   el.textContent = missing > 0
-    ? `📌 Şu an ${missing} kaydın genel çıkış tarihi eksik.`
-    : "✅ Arşivindeki tüm kayıtların çıkış tarihi dolu!";
+    ?`Şu an ${missing} kaydın genel çıkış tarihi eksik.`
+    : "Arşivindeki tüm kayıtların çıkış tarihi dolu!";
   const btn = $("#btnBulkFillReleaseDates");
   if (btn) btn.disabled = missing === 0;
 }
@@ -1096,7 +1098,7 @@ async function handleBulkFillReleaseDates() {
   const btn = $("#btnBulkFillReleaseDates");
   const banner = $("#bulkReleaseResult");
   btn.disabled = true;
-  btn.textContent = "⏳ İnternetten çekiliyor...";
+  btn.textContent = "İnternetten çekiliyor...";
   if (banner) banner.style.display = "none";
   try {
     const res = await api("/api/entries/fill-release-dates", {
@@ -1106,18 +1108,18 @@ async function handleBulkFillReleaseDates() {
     await actions.loadEntries();
     updateMissingReleaseDatesUi();
     const msg = res.updated > 0
-      ? `✅ ${res.checked} kayıt tarandı: ${res.updated} eserin çıkış tarihi otomatik dolduruldu.${res.remaining > 0 ? ` (${res.remaining} kayıt kaldı — tekrar tıklayabilirsin)` : ""}`
+      ?` ${res.checked} kayıt tarandı: ${res.updated} eserin çıkış tarihi otomatik dolduruldu.${res.remaining > 0 ?`(${res.remaining} kayıt kaldı — tekrar tıklayabilirsin)` : ""}`
       : `ℹ️ ${res.checked} kayıt tarandı ama yeni çıkış tarihi bulunamadı.`;
     if (banner) {
       banner.textContent = msg;
       banner.className = `mal-result-banner${res.updated === 0 ? " warn" : ""}`;
       banner.style.display = "block";
     }
-    toast(res.updated > 0 ? `${res.updated} çıkış tarihi dolduruldu 📅` : "Yeni çıkış tarihi bulunamadı.", res.updated > 0 ? "success" : "info");
+    toast(res.updated > 0 ?`${res.updated} çıkış tarihi dolduruldu` : "Yeni çıkış tarihi bulunamadı.", res.updated > 0 ?"success" : "info");
   } catch (err) {
     toast("Toplu çekme hatası: " + err.message, "error");
   } finally {
-    btn.textContent = "🌐 Eksik Çıkış Tarihlerini Çek";
+    btn.textContent = "Eksik Çıkış Tarihlerini Çek";
     updateMissingReleaseDatesUi();
   }
 }
@@ -1125,7 +1127,7 @@ async function handleBulkFillReleaseDates() {
 async function launchDesktopWidget() {
   try {
     await api("/api/launch-widget", { method: "POST" });
-    toast("Masaüstü Widget başlatılıyor 📌", "success");
+    toast("Masaüstü Widget başlatılıyor", "success");
   } catch (err) {
     toast(err.message, "error");
   }
@@ -1165,7 +1167,7 @@ async function loadSystemLogs() {
     const sizeKb = ((res.file_size_bytes || 0) / 1024).toFixed(1);
     if ($("#logsMetaSummary")) {
       $("#logsMetaSummary").textContent =
-        `📄 ${res.log_path || "data/logs/app.log"} (${sizeKb} KB) · Toplam: ${res.total || 0} · Hata: ${res.error_count || 0} · Uyarı: ${res.warning_count || 0}`;
+        `<i>description</i> ${res.log_path || "data/logs/app.log"} (${sizeKb} KB) · Toplam: ${res.total || 0} · Hata: ${res.error_count || 0} · Uyarı: ${res.warning_count || 0}`;
     }
 
     const viewer = $("#logsViewerList");
@@ -1215,7 +1217,7 @@ async function clearSystemLogs() {
   if (!confirm("Tüm sistem günlüğü kayıtları temizlensin mi?")) return;
   try {
     await api("/api/logs/clear", { method: "POST" });
-    toast("Sistem günlüğü temizlendi 🧹", "info");
+    toast("Sistem günlüğü temizlendi", "info");
     await loadSystemLogs();
   } catch (err) {
     toast(err.message, "error");
@@ -1257,7 +1259,7 @@ function syncCloudPanelVisibility() {
         github_gist: "GitHub Gist",
         custom_http: "Özel Sunucu",
       };
-      badge.textContent = `✅ Aktif · ${labels[activeCloudProvider] || activeCloudProvider}`;
+      badge.textContent = `Aktif · ${labels[activeCloudProvider] || activeCloudProvider}`;
       badge.className = "mal-api-mode-tag is-active";
     } else {
       badge.textContent = "Kapalı (Varsayılan)";
@@ -1290,7 +1292,7 @@ async function loadCloudBackupSettings() {
     if ($("#cbGdriveRedirectUri")) $("#cbGdriveRedirectUri").value = s.gdrive_redirect_uri || "";
     if ($("#cbGdriveStatusText")) {
       $("#cbGdriveStatusText").textContent = s.gdrive_connected
-        ? `✅ Google Drive bağlı (${s.gdrive_account_email || "hesap aktif"}) — dar drive.file izni.`
+        ?`Google Drive bağlı (${s.gdrive_account_email || "hesap aktif"}) — dar drive.file izni.`
         : "Google Drive bağlı değil (Google Cloud Console'da OAuth Client ID girip bağlanabilirsin).";
     }
     if ($("#btnGdriveConnect")) $("#btnGdriveConnect").style.display = s.gdrive_connected ? "none" : "inline-flex";
@@ -1321,7 +1323,7 @@ async function loadCloudBackupSettings() {
 
     if ($("#cloudBackupStatusStrip")) {
       $("#cloudBackupStatusStrip").textContent = s.last_backup_at
-        ? `🕒 Son yedek: ${s.last_backup_at} · ${s.last_backup_status || ""}${s.last_backup_target ? ` (${s.last_backup_target})` : ""}`
+        ?`Son yedek: ${s.last_backup_at} · ${s.last_backup_status || ""}${s.last_backup_target ?`(${s.last_backup_target})` : ""}`
         : "Henüz bulut / harici sunucu yedeği alınmadı.";
     }
     syncCloudPanelVisibility();
@@ -1384,17 +1386,17 @@ async function handleCloudTest() {
   if (!okSave) return;
   const btn = $("#btnTestCloudBackup");
   btn.disabled = true;
-  btn.textContent = "⏳ Test...";
+  btn.textContent = "Test...";
   try {
     const res = await api("/api/backup/cloud/test", { method: "POST" });
-    showCloudResult(res.message || "✅ Bağlantı testi başarılı!", false);
+    showCloudResult(res.message || "Bağlantı testi başarılı!", false);
     toast("Bulut bağlantısı doğrulandı ✓", "success");
   } catch (err) {
-    showCloudResult(`⚠️ ${err.message}`, true);
+    showCloudResult(` ${err.message}`, true);
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "🧪 Bağlantıyı Test Et";
+    btn.textContent = "Bağlantıyı Test Et";
   }
 }
 
@@ -1403,18 +1405,18 @@ async function handleCloudUpload() {
   if (!okSave) return;
   const btn = $("#btnUploadCloudBackup");
   btn.disabled = true;
-  btn.textContent = "⏳ Yedekleniyor...";
+  btn.textContent = "Yedekleniyor...";
   try {
     const res = await api("/api/backup/cloud/upload", { method: "POST" });
-    showCloudResult(`✅ ${res.entries_count} kayıt buluta yedeklendi (${res.target || res.provider})!`, false);
-    toast("Bulut yedeği tamamlandı ☁️", "success");
+    showCloudResult(` ${res.entries_count} kayıt buluta yedeklendi (${res.target || res.provider})!`, false);
+    toast("Bulut yedeği tamamlandı", "success");
     await loadCloudBackupSettings();
   } catch (err) {
-    showCloudResult(`⚠️ ${err.message}`, true);
+    showCloudResult(` ${err.message}`, true);
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "☁️ Şimdi Buluta Yedekle";
+    btn.textContent = "Şimdi Buluta Yedekle";
   }
 }
 
@@ -1433,10 +1435,10 @@ async function handleCloudRestore(mode) {
     await actions.loadEntries();
     await actions.loadGifs();
     const cnt = res.imported_count ?? res.imported ?? 0;
-    showCloudResult(`✅ Buluttan geri yüklendi (${res.source_file}): ${cnt} kayıt aktarıldı.`, false);
+    showCloudResult(`Buluttan geri yüklendi (${res.source_file}): ${cnt} kayıt aktarıldı.`, false);
     toast(`Buluttan ${cnt} kayıt geri yüklendi ✓`, "success");
   } catch (err) {
-    showCloudResult(`⚠️ ${err.message}`, true);
+    showCloudResult(` ${err.message}`, true);
     toast(err.message, "error");
   }
 }
@@ -1449,7 +1451,7 @@ async function startGdriveOauthFlow() {
       method: "POST",
       body: JSON.stringify({ open_browser: true }),
     });
-    showCloudResult("☁️ Google Drive izin ekranı tarayıcıda açıldı. Onayladığında bağlantı otomatik tamamlanacak.", false);
+    showCloudResult("Google Drive izin ekranı tarayıcıda açıldı. Onayladığında bağlantı otomatik tamamlanacak.", false);
     if (gdrivePollTimer) clearInterval(gdrivePollTimer);
     let tries = 0;
     gdrivePollTimer = setInterval(async () => {
@@ -1458,8 +1460,8 @@ async function startGdriveOauthFlow() {
       if (st?.gdrive_connected) {
         clearInterval(gdrivePollTimer);
         gdrivePollTimer = null;
-        showCloudResult(`✅ Google Drive bağlandı (${st.gdrive_account_email || "aktif"})!`, false);
-        toast("Google Drive bağlandı ☁️", "success");
+        showCloudResult(`Google Drive bağlandı (${st.gdrive_account_email || "aktif"})!`, false);
+        toast("Google Drive bağlandı", "success");
       } else if (tries >= 36) {
         clearInterval(gdrivePollTimer);
         gdrivePollTimer = null;
@@ -1469,7 +1471,7 @@ async function startGdriveOauthFlow() {
       window.open(res.auth_url, "_blank", "noopener,noreferrer");
     }
   } catch (err) {
-    showCloudResult(`⚠️ ${err.message}`, true);
+    showCloudResult(` ${err.message}`, true);
     toast(err.message, "error");
   }
 }
@@ -1478,7 +1480,7 @@ async function runAutoCloudBackupIfEnabled() {
   try {
     const res = await api("/api/backup/cloud/auto-run", { method: "POST" });
     if (res?.ran) {
-      toast(`☁️ Otomatik bulut yedeği alındı (${res.entries_count || 0} kayıt)`, "info");
+      toast(`Otomatik bulut yedeği alındı (${res.entries_count || 0} kayıt)`, "info");
     }
   } catch {
     // silent background auto-backup (already logged in data/logs/app.log)
@@ -1490,7 +1492,7 @@ async function shutdownServer() {
   try {
     await api("/api/shutdown", { method: "POST" });
     document.body.innerHTML = `<div style="display:flex;height:100vh;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#cbd5e1;font-family:sans-serif">
-      <div style="font-size:40px">👋</div>
+      <div style="font-size:40px"><i>waving_hand</i></div>
       <h2>Medya Günlüğü kapatıldı</h2>
       <p style="color:#64748b">Bu pencereyi güvenle kapatabilirsin.</p>
     </div>`;
@@ -1530,7 +1532,7 @@ export function bindSettingsEvents() {
     const uri = malDefaultRedirectCache || "http://127.0.0.1:47829/callback";
     try {
       await navigator.clipboard.writeText(uri);
-      toast(`Kopyalandı: ${uri} 📋`, "success");
+      toast(`Kopyalandı: ${uri} `, "success");
     } catch {
       toast(uri, "info");
     }
@@ -1545,7 +1547,7 @@ export function bindSettingsEvents() {
     const uri = ($("#malRedirectUriInput")?.value || "").trim();
     try {
       await navigator.clipboard.writeText(uri);
-      toast("Redirect URI kopyalandı 📋", "success");
+      toast("Redirect URI kopyalandı", "success");
     } catch {
       toast(uri, "info");
     }
@@ -1553,7 +1555,7 @@ export function bindSettingsEvents() {
   $("#btnResetMalRedirect")?.addEventListener("click", async () => {
     if ($("#malRedirectUriInput")) $("#malRedirectUriInput").value = malDefaultRedirectCache;
     await saveMalApiSettings(true);
-    toast("Sabit OAuth portuna (127.0.0.1:47829/callback) sıfırlandı 🔄", "success");
+    toast("Sabit OAuth portuna (127.0.0.1:47829/callback) sıfırlandı", "success");
   });
   $("#btnMalOpenLogin")?.addEventListener("click", openMalLoginStep1);
   $("#btnMalOauthConnect")?.addEventListener("click", () => startMalOauthFlow("default"));
@@ -1647,7 +1649,7 @@ export function bindSettingsEvents() {
     const u = ($("#cbGdriveRedirectUri")?.value || "").trim();
     try {
       await navigator.clipboard.writeText(u);
-      toast("Google Drive Redirect URI kopyalandı 📋", "success");
+      toast("Google Drive Redirect URI kopyalandı", "success");
     } catch {
       toast(u, "info");
     }
@@ -1772,6 +1774,17 @@ export function bindSettingsEvents() {
     const btn = ev.target.closest("[data-pref-font]");
     if (btn) updateAppPreferences({ font_scale: btn.dataset.prefFont }, true);
   });
+  $("#prefLayoutModePicker")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-pref-layout]");
+    if (btn) {
+      try { localStorage.removeItem("medya_sidebar_mini"); } catch { /* ignore */ }
+      updateAppPreferences({ layout_mode: btn.dataset.prefLayout }, true);
+    }
+  });
+  $("#prefAutoMiniSidebar")?.addEventListener("change", (ev) => {
+    try { localStorage.removeItem("medya_sidebar_mini"); } catch { /* ignore */ }
+    updateAppPreferences({ auto_mini_sidebar: ev.target.checked }, true);
+  });
   $("#prefReduceMotion")?.addEventListener("change", (ev) => {
     updateAppPreferences({ reduce_motion: ev.target.checked }, true);
   });
@@ -1802,6 +1815,8 @@ export function bindSettingsEvents() {
         theme: "dark",
         card_density: "normal",
         font_scale: "normal",
+        layout_mode: "auto",
+        auto_mini_sidebar: true,
         reduce_motion: false,
         startup_view: "dashboard",
         default_library_mode: "grid",
@@ -1850,10 +1865,10 @@ function renderDeviceSyncStatus(st) {
     if ($("#dsHostStatusStrip")) {
       const extraIps = (st.addresses || []).length > 1 ? ` (Diğer IP: ${st.addresses.slice(1).join(", ")})` : "";
       const syncInfo = st.sync_count > 0 ? ` • ${st.sync_count} eşitleme tamamlandı` : "";
-      $("#dsHostStatusStrip").textContent = `🟢 Aktif (${st.device_name}) • Port ${st.port}${syncInfo}${extraIps}`;
+      $("#dsHostStatusStrip").textContent = `Aktif (${st.device_name}) • Port ${st.port}${syncInfo}${extraIps}`;
     }
   } else if ($("#dsHostStatusStrip")) {
-    $("#dsHostStatusStrip").textContent = "⚪ Eşitleme sunucusu kapalı (Güvenli).";
+    $("#dsHostStatusStrip").textContent = "Eşitleme sunucusu kapalı (Güvenli).";
   }
 
   if ($("#dsLastSyncStrip")) {
@@ -1926,7 +1941,7 @@ async function handleDsDiscover() {
   const listEl = $("#dsDiscoveredList");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "🔍 Taranıyor...";
+    btn.textContent = "Taranıyor...";
   }
   try {
     const res = await api("/api/sync/device/discover?timeout=1.3");
@@ -1940,7 +1955,7 @@ async function handleDsDiscover() {
         .map(
           (p) => `
           <button type="button" class="ds-peer-chip" data-peer-addr="${escOpt(p.address)}">
-            <span>${p.platform === "android" ? "📱" : "🖥️"} <strong>${escOpt(p.device_name)}</strong></span>
+            <span>${p.platform === "android" ? "<i>smartphone</i>" : "<i>desktop_windows</i>"} <strong>${escOpt(p.device_name)}</strong></span>
             <small>${escOpt(p.address)}</small>
           </button>`
         )
@@ -1958,7 +1973,7 @@ async function handleDsDiscover() {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "🔍 Aynı Wi-Fi'daki Cihazları Tara";
+      btn.textContent = "Aynı Wi-Fi'daki Cihazları Tara";
     }
   }
 }
@@ -2006,7 +2021,7 @@ async function handleDsRunSync(direction) {
   if (banner) {
     banner.style.display = "block";
     banner.className = "mal-result-banner";
-    banner.textContent = "🔄 Eşitleme yapılıyor (veriler ve medya aktarılıyor)...";
+    banner.textContent = "Eşitleme yapılıyor (veriler ve medya aktarılıyor)...";
   }
   try {
     const res = await api("/api/sync/device/run", {
@@ -2016,7 +2031,7 @@ async function handleDsRunSync(direction) {
     if (banner) {
       banner.style.display = "block";
       banner.className = "mal-result-banner success";
-      banner.textContent = `✅ ${res.summary}`;
+      banner.textContent = ` ${res.summary}`;
     }
     toast("Cihaz eşitleme tamamlandı ✓", "success");
     await loadDeviceSyncStatus();
@@ -2027,7 +2042,7 @@ async function handleDsRunSync(direction) {
     if (banner) {
       banner.style.display = "block";
       banner.className = "mal-result-banner error";
-      banner.textContent = `❌ ${err.message}`;
+      banner.textContent = ` ${err.message}`;
     }
     toast(err.message, "error");
   } finally {
@@ -2082,7 +2097,7 @@ function renderUpdateStatusUi(info) {
   if (pill) {
     if (info.show_banner && info.has_update) {
       pill.style.display = "inline-flex";
-      pill.textContent = `✨ Yeni: ${info.tag_name || `v${info.latest_version}`}`;
+      pill.textContent = `Yeni: ${info.tag_name || `v${info.latest_version}`}`;
       pill.title = `Yeni sürüm mevcut: ${info.release_name || info.tag_name} — Yenilikleri görmek için tıkla`;
     } else {
       pill.style.display = "none";
@@ -2103,13 +2118,13 @@ function renderUpdateStatusUi(info) {
     const chkAt = info.checked_at ? ` · Son kontrol: ${info.checked_at}` : "";
     if (info.has_update) {
       const ignNote = info.ignored ? " (Hatırlatma gizlendi)" : "";
-      strip.textContent = `✨ Yeni sürüm mevcut: v${info.current_version} → ${info.tag_name || `v${info.latest_version}`}${ignNote}${chkAt}`;
+      strip.textContent = `Yeni sürüm mevcut: v${info.current_version} → ${info.tag_name || `v${info.latest_version}`}${ignNote}${chkAt}`;
     } else if (info.offline && info.message) {
-      strip.textContent = `⚠️ v${info.current_version} — ${info.message}`;
+      strip.textContent = `v${info.current_version} — ${info.message}`;
     } else if (info.no_releases) {
       strip.textContent = `ℹ️ Mevcut sürüm: v${info.current_version} — ${info.message || "Henüz yayınlanmış GitHub Release yok."}${chkAt}`;
     } else {
-      strip.textContent = `✅ En güncel sürümü kullanıyorsun (v${info.current_version})${chkAt}`;
+      strip.textContent = `En güncel sürümü kullanıyorsun (v${info.current_version})${chkAt}`;
     }
   }
 }
@@ -2118,19 +2133,19 @@ async function checkForUpdatesUi({ force = false, silent = true } = {}) {
   const btn = $("#btnCheckUpdatesNow");
   if (!silent && btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ Kontrol ediliyor...";
+    btn.textContent = "Kontrol ediliyor...";
   }
   try {
     const info = await api(`/api/updates/check?force=${force ? "1" : "0"}`);
     renderUpdateStatusUi(info);
     if (!silent) {
       if (info.has_update) {
-        toast(`✨ Yeni sürüm bulundu: ${info.tag_name || `v${info.latest_version}`}`, "success");
+        toast(`Yeni sürüm bulundu: ${info.tag_name || `v${info.latest_version}`}`, "success");
         openUpdateModal();
       } else if (info.offline || info.no_releases) {
         toast(info.message || "Güncelleme bilgisi alınamadı.", "info");
       } else {
-        toast(`✅ Uygulaman güncel (v${info.current_version})`, "success");
+        toast(`Uygulaman güncel (v${info.current_version})`, "success");
       }
     }
     return info;
@@ -2140,7 +2155,7 @@ async function checkForUpdatesUi({ force = false, silent = true } = {}) {
   } finally {
     if (!silent && btn) {
       btn.disabled = false;
-      btn.textContent = "🔍 Şimdi Kontrol Et";
+      btn.textContent = "Şimdi Kontrol Et";
     }
   }
 }
@@ -2152,8 +2167,8 @@ function openUpdateModal() {
 
   if ($("#updModalTitle")) {
     $("#updModalTitle").textContent = info.has_update
-      ? `🚀 Yeni Güncelleme: ${info.release_name || info.tag_name}`
-      : `📋 Sürüm Notları: ${info.release_name || `v${info.current_version}`}`;
+      ?`Yeni Güncelleme: ${info.release_name || info.tag_name}`
+      : `Sürüm Notları: ${info.release_name || `v${info.current_version}`}`;
   }
   if ($("#updVersionPill")) {
     $("#updVersionPill").textContent = info.has_update
@@ -2161,7 +2176,7 @@ function openUpdateModal() {
       : `v${info.current_version}`;
   }
   if ($("#updPublishedDate")) {
-    $("#updPublishedDate").textContent = info.published_at ? `📅 Yayın tarihi: ${info.published_at}` : "";
+    $("#updPublishedDate").textContent = info.published_at ?`Yayın tarihi: ${info.published_at}` : "";
   }
   if ($("#updReleaseNotes")) {
     $("#updReleaseNotes").innerHTML = renderSafeReleaseNotesHtml(info.release_notes);
@@ -2179,12 +2194,12 @@ function openUpdateModal() {
       const isAndroid = Boolean(info.is_android);
       assetsList.innerHTML = assets.map((a) => {
         const isRec = isAndroid ? a.kind === "android" : a.kind === "windows_setup";
-        const ico = a.kind === "android" ? "📱" : (a.kind === "windows_setup" ? "💿" : "📦");
+        const ico = a.kind === "android" ?"" : (a.kind === "windows_setup" ?"" : "");
         const sizeTxt = a.size_mb > 0 ? `${a.size_mb} MB` : "";
         return `
           <button type="button" class="upd-asset-row ${isRec ? "is-recommended" : ""}" data-upd-dl="${esc(a.download_url)}">
             <span>${ico} <strong>${esc(a.name)}</strong>${isRec ? ` <small class="upd-rec-tag">Bu cihaz için önerilen</small>` : ""}</span>
-            <small>${esc(sizeTxt)} ⬇️</small>
+            <small>${esc(sizeTxt)} <i>download</i></small>
           </button>`;
       }).join("");
       assetsList.querySelectorAll("[data-upd-dl]").forEach((btn) => {
@@ -2261,7 +2276,7 @@ function renderHltbSyncStatus(res) {
     $("#hltbStatusBadge").textContent = cfg.last_sync_at ? `Son: ${cfg.last_sync_at.slice(0, 16)}` : "Hazır";
   }
   if ($("#hltbStatsStrip")) {
-    const baseText = `🎮 ${st.total_games || 0} oyun • 🔗 ${st.linked_games || 0} HLTB bağlı • ⏱️ ${st.with_benchmarks || 0} kıyaslama süresi dolu (${st.missing_benchmarks || 0} eksik)`;
+    const baseText = ` ${st.total_games || 0} oyun • ${st.linked_games || 0} HLTB bağlı • ${st.with_benchmarks || 0} kıyaslama süresi dolu (${st.missing_benchmarks || 0} eksik)`;
     $("#hltbStatsStrip").textContent = cfg.last_sync_summary ? `${baseText} — ${cfg.last_sync_summary}` : baseText;
   }
 }
@@ -2274,7 +2289,7 @@ async function loadHltbSyncStatus() {
     const msg = String(err?.message || "");
     if (msg.includes("Bulunamadı") || msg.includes("Uç nokta") || msg.includes("404") || msg.includes("501")) {
       showHltbResult(
-        "⚠️ Arka planda eski sunucu sürümü çalışıyor. Ayarlar → Tarayıcı & Uygulama → 'Uygulamayı Kapat' dedikten sonra uygulamayı yeniden başlat.",
+        "Arka planda eski sunucu sürümü çalışıyor. Ayarlar → Tarayıcı & Uygulama → 'Uygulamayı Kapat'dedikten sonra uygulamayı yeniden başlat.",
         false
       );
     }
@@ -2318,24 +2333,24 @@ async function handleHltbPullUsername() {
   }
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ Çekiliyor...";
+    btn.textContent = "Çekiliyor...";
   }
   try {
     const res = await api("/api/sync/hltb/pull", {
       method: "POST",
       body: JSON.stringify({ username, conflict_mode }),
     });
-    showHltbResult(`✅ ${res.summary}`, true);
+    showHltbResult(` ${res.summary}`, true);
     toast("HowLongToBeat çekimi tamamlandı ✓", "success");
     await loadHltbSyncStatus();
     await actions.loadEntries?.();
   } catch (err) {
-    showHltbResult(`❌ ${err.message}`, false);
+    showHltbResult(` ${err.message}`, false);
     toast(err.message, "error");
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "🔄 HLTB'den Çek";
+      btn.textContent = "HLTB'den Çek";
     }
   }
 }
@@ -2351,12 +2366,12 @@ async function handleHltbFileUpload(ev) {
     const res = isJson
       ? await api("/api/sync/hltb/import-json", { method: "POST", body: JSON.stringify({ json_text: text, conflict_mode }) })
       : await api("/api/sync/hltb/import-csv", { method: "POST", body: JSON.stringify({ csv_text: text, conflict_mode }) });
-    showHltbResult(`✅ ${res.summary}`, true);
+    showHltbResult(` ${res.summary}`, true);
     toast("HLTB dosyası başarıyla aktarıldı ✓", "success");
     await loadHltbSyncStatus();
     await actions.loadEntries?.();
   } catch (err) {
-    showHltbResult(`❌ ${err.message}`, false);
+    showHltbResult(` ${err.message}`, false);
     toast(err.message, "error");
   } finally {
     ev.target.value = "";
@@ -2376,12 +2391,12 @@ async function handleHltbJsonPasteImport() {
       body: JSON.stringify({ json_text: raw, conflict_mode }),
     });
     if ($("#hltbJsonPaste")) $("#hltbJsonPaste").value = "";
-    showHltbResult(`✅ ${res.summary}`, true);
+    showHltbResult(` ${res.summary}`, true);
     toast("HLTB JSON başarıyla aktarıldı ✓", "success");
     await loadHltbSyncStatus();
     await actions.loadEntries?.();
   } catch (err) {
-    showHltbResult(`❌ ${err.message}`, false);
+    showHltbResult(` ${err.message}`, false);
     toast(err.message, "error");
   }
 }
@@ -2390,24 +2405,24 @@ async function handleHltbFillBenchmarks() {
   const btn = $("#btnHltbFillBenchmarks");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ Süreler çekiliyor...";
+    btn.textContent = "Süreler çekiliyor...";
   }
   try {
     const res = await api("/api/sync/hltb/fill-benchmarks", {
       method: "POST",
       body: JSON.stringify({ limit: 15 }),
     });
-    showHltbResult(`✅ ${res.message}`, true);
+    showHltbResult(` ${res.message}`, true);
     toast(res.message || "HLTB süreleri güncellendi ✓", "success");
     await loadHltbSyncStatus();
     await actions.loadEntries?.();
   } catch (err) {
-    showHltbResult(`❌ ${err.message}`, false);
+    showHltbResult(` ${err.message}`, false);
     toast(err.message, "error");
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "⏱️ Eksik Oyun Sürelerini Doldur";
+      btn.textContent = "Eksik Oyun Sürelerini Doldur";
     }
   }
 }

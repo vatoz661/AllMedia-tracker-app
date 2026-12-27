@@ -279,6 +279,7 @@ def run_app() -> None:
     db.init_db()
     app_logger.init_logging()
     plugins.load_enabled_plugins()
+    plugins.emit_hook("app_started", {"version": config.APP_VERSION, "android": config.IS_ANDROID, "mode": mode})
     bcfg = db.load_browser_settings()
     engine = str(args.engine or bcfg.get("app_window_engine") or "auto").strip().lower()
     pref_browser = str(args.browser or bcfg.get("app_browser") or "auto").strip().lower()

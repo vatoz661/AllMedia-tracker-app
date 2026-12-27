@@ -1,0 +1,87 @@
+  <div class="modal-backdrop" id="calendarEventModal" aria-hidden="true">
+    <div class="modal-card modal-cal-event" role="dialog" aria-modal="true" aria-labelledby="calModalTitle">
+      <div class="modal-header">
+        <h2 id="calModalTitle"><i>event</i> Yeni Çıkış / Hatırlatıcı Ekle</h2>
+        <button type="button" class="icon-btn" id="btnCloseCalModal" title="Kapat (Esc)"><i>close</i></button>
+      </div>
+
+      <form id="calEventForm" class="modal-body">
+        <input type="hidden" id="calEvId" />
+
+        <div class="form-group">
+          <label>Kategori</label>
+          <div class="category-picker" id="calCatPicker">
+            <button type="button" class="cat-chip active" data-cal-cat="game"><i>stadia_controller</i> Oyun</button>
+            <button type="button" class="cat-chip" data-cal-cat="movie"><i>movie</i> Film</button>
+            <button type="button" class="cat-chip" data-cal-cat="series"><i>tv</i> Dizi</button>
+            <button type="button" class="cat-chip" data-cal-cat="anime"><i>okonomiyaki</i> Anime</button>
+            <button type="button" class="cat-chip" data-cal-cat="manga"><i>comic_bubble</i> Manga</button>
+            <button type="button" class="cat-chip" data-cal-cat="book"><i>book_2</i> Kitap</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="calEvTitle">İsim *</label>
+          <div class="online-search-row">
+            <input type="text" id="calEvTitle" class="text-input" required placeholder="Örn: GTA VI, Frieren 2. Sezon, Dune: Messiah..." />
+            <button type="button" class="btn-secondary btn-sm" id="btnCalCoverSearch" title="İnternetten kapak ve çıkış tarihini otomatik bul"><i>travel_explore</i> İnternetten Bul</button>
+          </div>
+          <div class="online-results" id="calCoverResults"></div>
+        </div>
+
+        <div class="cal-cover-editor-row">
+          <div class="cal-modal-cover-box" id="calCoverPreviewBox">
+            <div class="cal-modal-cover-ph" id="calCoverPlaceholder"><i>stadia_controller</i></div>
+            <img id="calCoverPreviewImg" alt="Kapak" style="display:none" />
+          </div>
+          <div class="cal-cover-inputs">
+            <label for="calEvCoverUrl" style="font-size:11.5px;color:var(--text-muted);font-weight:600">Kapak Görseli (Opsiyonel — Başlat deyince kütüphaneye taşınır)</label>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="text" id="calEvCoverUrl" class="text-input text-sm grow" placeholder="Yukarıdan 'Kapak Ara' ile seç veya görsel URL yapıştır..." />
+              <button type="button" class="btn-ghost btn-xs" id="btnCalClearCover" title="Kapağı temizle"><i>close</i></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Heyecan / Öncelik Seviyesi</label>
+          <div class="prio-picker" id="calPriorityPicker">
+            <button type="button" class="prio-chip prio-high" data-cal-prio="high"><i>crisis_alert</i> Çok Bekliyorum</button>
+            <button type="button" class="prio-chip prio-medium active" data-cal-prio="medium"><i>notification_important</i> İlgimi Çekiyor</button>
+            <button type="button" class="prio-chip prio-low" data-cal-prio="low"><i>notifications_active</i> Belki Bakarım</button>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="calEvDate">Çıkış Tarihi</label>
+            <input type="date" id="calEvDate" class="text-input" required />
+            <small id="calReleaseHint" class="cal-release-hint"></small>
+          </div>
+          <div class="form-group">
+            <label for="calEvType">Tür</label>
+            <select id="calEvType" class="select-input">
+              <option value="release">Yeni Çıkış (Release)</option>
+              <option value="reminder">Kişisel Hatırlatıcı</option>
+              <option value="custom">Planlanan Başlangıç</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="calEvNotes">Not:</label>
+          <textarea id="calEvNotes" class="textarea-input" rows="3" placeholder="Platform, nereden izleyeceğin veya beklentin..."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-danger-outline" id="btnDeleteCalEv" style="display:none"><i>delete</i> Sil</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-ghost" id="btnCancelCalModal">Vazgeç</button>
+            <button type="submit" class="btn-primary"><i>save</i> Kaydet</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- YOUTUBE VIDEO MODAL -->

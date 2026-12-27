@@ -1,0 +1,80 @@
+            <div class="settings-pane" id="settings-pane-app" data-settings-pane="app">
+              <div class="settings-pane-head">
+                <div>
+                  <h2><i>web</i> Tarayıcı, Pencere &amp; Uygulama Kontrolü</h2>
+                  <p class="panel-sub">Masaüstü pencere motoru, tercih edilen tarayıcılar, widget ve yerel sunucu kontrolü</p>
+                </div>
+              </div>
+
+              <div class="settings-stack">
+                <div class="panel settings-card">
+                  <h3><i>public</i> Tarayıcı &amp; Pencere Tercihleri</h3>
+                  <p class="panel-sub">Zen Browser, Firefox, Chrome, Edge, Brave, Opera, Vivaldi ve dahili WebView2 desteklenir.</p>
+                  <div class="settings-status-strip" id="detectedBrowsersSummary">Kurulu tarayıcılar taranıyor...</div>
+                  <div class="settings-field-grid">
+                    <label class="settings-field">
+                      <span>Uygulama Penceresi Motoru (<code>Baslat.bat</code>)</span>
+                      <select id="setAppWindowEngine" class="select-input text-sm">
+                        <option value="auto">Otomatik (WebView2 → Chromium --app)</option>
+                        <option value="webview">Dahili WebView2 Penceresi</option>
+                        <option value="chromium">Chromium Uygulama Penceresi (--app)</option>
+                        <option value="browser">Seçili Tarayıcıda Yeni Pencere</option>
+                      </select>
+                    </label>
+                    <label class="settings-field">
+                      <span>Tercih Edilen Uygulama Tarayıcısı</span>
+                      <select id="setAppBrowser" class="select-input text-sm">
+                        <option value="auto">Otomatik Algıla</option>
+                      </select>
+                    </label>
+                    <label class="settings-field">
+                      <span>Harici Link Tarayıcısı (YouTube, MAL, Steam...)</span>
+                      <select id="setExternalBrowser" class="select-input text-sm">
+                        <option value="system">Sistem Varsayılan Tarayıcısı</option>
+                      </select>
+                    </label>
+                    <label class="settings-field">
+                      <span>MAL OAuth2 Giriş Tarayıcısı</span>
+                      <select id="setOauthBrowser" class="select-input text-sm">
+                        <option value="system">Sistem Varsayılanı (Önerilen · Mevcut Oturum)</option>
+                        <option value="chromium_clean">İzole Chromium Penceresi (Çerezsiz)</option>
+                        <option value="webview">Dahili WebView2 Penceresi (Çerezsiz)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="settings-actions">
+                    <button type="button" class="btn-primary btn-sm" id="btnSaveBrowserSettings"><i>save</i> Tarayıcı Ayarlarını Kaydet</button>
+                  </div>
+                </div>
+
+                <div class="panel settings-card">
+                  <h3><i>system_update_alt</i> Güncelleme Denetleyici (GitHub Releases)</h3>
+                  <p class="panel-sub">GitHub'da yeni sürüm yayınlandığında sana haber verir ve <strong>Neler Yeni?</strong> notlarını gösterir. Hiçbir dosyayı otomatik indirmez veya kurmaz.</p>
+                  <div class="settings-status-strip" id="updateStatusStrip">Güncelleme durumu kontrol ediliyor...</div>
+                  <div style="margin:8px 0 10px">
+                    <label class="w-inline-check">
+                      <input type="checkbox" id="setAutoCheckUpdates" checked />
+                      <span><i>autorenew</i> Uygulama açılışında GitHub güncellemelerini sessizce kontrol et</span>
+                    </label>
+                  </div>
+                  <div class="settings-actions" style="margin-top:0">
+                    <button type="button" class="btn-primary btn-sm" id="btnCheckUpdatesNow"><i>search</i> Şimdi Kontrol Et</button>
+                    <button type="button" class="btn-secondary btn-sm" id="btnOpenUpdateNotes" style="display:none"><i>newspaper</i> Sürüm Notlarını Gör</button>
+                    <button type="button" class="btn-ghost btn-sm" id="btnOpenGithubReleases"><i>deployed_code</i> GitHub Releases ↗</button>
+                  </div>
+                </div>
+
+                <div class="panel settings-card settings-control-card">
+                  <div>
+                    <h3><i>widgets</i> Masaüstü Widget &amp; Sunucu</h3>
+                    <p class="panel-sub">Masaüstü widget'ını açabilir veya arka plandaki yerel Python sunucusunu güvenle kapatabilirsin.</p>
+                  </div>
+                  <div class="settings-actions" style="margin-top:0">
+                    <button class="btn-secondary btn-sm" id="btnLaunchWidgetSettings"><i>widgets</i> Masaüstü Widget'ı Aç</button>
+                    <button class="btn-danger-outline btn-sm" id="btnShutdownApp"><i>power_settings_circle</i> Sunucuyu Kapat</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 5: BACKUP, RESTORE & DATA -->

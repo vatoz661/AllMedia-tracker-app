@@ -1,0 +1,65 @@
+            <div class="settings-pane" id="settings-pane-media" data-settings-pane="media">
+              <div class="settings-pane-head">
+                <div>
+                  <h2><i>image</i> Medya, Kapaklar &amp; Bölüm Detayları</h2>
+                  <p class="panel-sub">Dikey afiş motoru, toplu çıkış tarihi tamamlama ve dizi/anime bölüm ayarları</p>
+                </div>
+              </div>
+
+              <div class="settings-stack">
+                <div class="panel settings-card">
+                  <div class="settings-card-head">
+                    <div>
+                      <h3><i>image</i> Dikey Kapak Motoru &amp; SteamGridDB</h3>
+                      <p class="panel-sub">Yatay veya eksik kapakları dikey afişlere yükselt; istersen 600×900 oyun afişleri için ücretsiz SteamGridDB anahtarı ekle.</p>
+                    </div>
+                  </div>
+                  <div class="settings-status-strip" id="coverAuditText">Kapaklar taranıyor...</div>
+                  <div class="settings-actions" style="margin-top:0;margin-bottom:10px">
+                    <button type="button" class="btn-primary btn-sm" id="btnUpgradeVerticalCovers"><i>image</i> Yatay / Eksik Kapakları Dikeye Yükselt</button>
+                  </div>
+                  <div class="mal-result-banner" id="coverUpgradeResult" style="display:none;margin-bottom:10px"></div>
+                  <div class="ep-tmdb-row">
+                    <input type="password" id="setSgdbKey" class="text-input text-sm grow" placeholder="Opsiyonel SteamGridDB API Key (yedeklerde gizlenir)..." autocomplete="off" />
+                    <button type="button" class="btn-secondary btn-sm" id="btnSaveCoverSettings"><i>save</i> Kaydet</button>
+                    <button type="button" class="btn-ghost btn-sm" id="btnOpenSgdbPage">SteamGridDB ↗</button>
+                  </div>
+                </div>
+
+                <div class="settings-grid-2">
+                  <div class="panel settings-card">
+                    <h3><i>event</i> Eksik Çıkış Tarihlerini Toplu Çek</h3>
+                    <p class="panel-sub">Arşivindeki tüm yapımların genel çıkış tarihlerini internetten tek tıkla tamamla.</p>
+                    <div class="settings-status-strip" id="missingReleaseDatesText">Kontrol ediliyor...</div>
+                    <div class="settings-actions" style="margin-top:0">
+                      <button type="button" class="btn-primary btn-sm" id="btnBulkFillReleaseDates">Eksik Çıkış Tarihlerini Çek</button>
+                    </div>
+                    <div class="mal-result-banner" id="bulkReleaseResult" style="display:none;margin-top:10px"></div>
+                  </div>
+
+                  <div class="panel settings-card">
+                    <h3><i>database</i> Bölüm Detayları &amp; Opsiyonel TMDB</h3>
+                    <p class="panel-sub">Diziler ve Animeler için bölüm çekerken indirilecek alanları ve opsiyonel TMDB dilini seç.</p>
+                    <div class="ep-settings-checks">
+                      <label class="w-inline-check"><input type="checkbox" id="setEpTitles" checked /> <span>Bölüm isimleri</span></label>
+                      <label class="w-inline-check"><input type="checkbox" id="setEpDates" checked /> <span>Tarih &amp; süre</span></label>
+                      <label class="w-inline-check"><input type="checkbox" id="setEpFiller" checked /> <span>Filler / Recap</span></label>
+                    </div>
+                    <div class="ep-tmdb-row">
+                      <input type="password" id="setTmdbKey" class="text-input text-sm grow" placeholder="Opsiyonel TMDB API Key..." autocomplete="off" />
+                      <select id="setTmdbLang" class="select-input text-sm" title="TMDB Dili">
+                        <option value="tr-TR">Türkçe</option>
+                        <option value="en-US">İngilizce</option>
+                        <option value="ja-JP">Japonca</option>
+                      </select>
+                    </div>
+                    <div class="settings-actions">
+                      <button type="button" class="btn-primary btn-sm" id="btnSaveEpSettings"><i>save</i> Kaydet</button>
+                      <button type="button" class="btn-ghost btn-sm" id="btnOpenTmdbPage">TMDB Key ↗</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 3: CUSTOM SEARCH ENGINES -->

@@ -4,6 +4,7 @@
    ============================================================ */
 
 import { CATEGORIES, AWARD_TEMPLATES, state, $, $$, esc, toast, api, actions } from "./core.js";
+import { iconHtml } from "./ui.js";
 
 const BASE_CATEGORIES_SNAPSHOT = {};
 for (const [k, v] of Object.entries(CATEGORIES)) {
@@ -16,8 +17,11 @@ let pluginsSafeMode = false;
 let activeBundleCache = null;
 let pluginFilter = "all"; // all | cosmetic | python | enabled
 let loadedUiModules = new Map(); // pluginId -> { mod, cleanups: [] }
+let pluginNavPages = new Map(); // viewId -> { pluginId, viewId, title, subtitle, icon, render, containerEl }
+let pluginEntryActions = []; // [{ pluginId, id, label, icon, categories, onClick }]
 let previewActive = false;
 let pendingTrustCtx = null; // { pluginId, checkboxEl, enableAfter }
+let editingThemePluginId = null;
 
 function sanitizePluginReportHtml(rawHtml) {
   const tpl = document.createElement("template");
@@ -44,8 +48,12 @@ function buildCosmeticCssText(bundle) {
   const lines = [];
 
   const varEntries = Object.entries(vars);
-  if (varEntries.length) {
+  const colorScheme = (t.color_scheme === "light" || t.color_scheme === "dark") ? t.color_scheme : "";
+  if (varEntries.length || colorScheme) {
     lines.push(":root {");
+    if (colorScheme) {
+      lines.push(`  color-scheme: ${colorScheme};`);
+    }
     for (const [k, v] of varEntries) {
       lines.push(`  ${k}: ${v};`);
     }
@@ -97,7 +105,7 @@ function applyCategoryOverrides(catOverrides) {
   if (catOverrides && typeof catOverrides === "object") {
     for (const [k, ov] of Object.entries(catOverrides)) {
       if (!CATEGORIES[k] || !ov) continue;
-      if (ov.icon) CATEGORIES[k].icon = ov.icon;
+      if (ov.icon) CATEGORIES[k].icon = iconHtml(ov.icon, CATEGORIES[k].iconName || "star");
       if (ov.color) CATEGORIES[k].color = ov.color;
     }
   }
@@ -123,7 +131,7 @@ function applyPresetOverrides(presets) {
       const opt = document.createElement("option");
       opt.value = k;
       opt.dataset.pluginOpt = "1";
-      opt.textContent = `🧩 ${tpl.label} (${tpl.items.length} Başlık)`;
+      opt.textContent = ` ${tpl.label} (${tpl.items.length} Başlık)`;
       sel.appendChild(opt);
     }
   }
@@ -150,14 +158,94 @@ function closePluginReportModal() {
   modal.setAttribute("aria-hidden", "true");
 }
 
+function ensurePluginSidebarGroup() {
+  let group = document.getElementById("sidebarPluginNavGroup");
+  if (group) return group.querySelector(".nav-group-items");
+  const wrap = document.querySelector(".sidebar-nav-wrap");
+  if (!wrap) return null;
+  group = document.createElement("nav");
+  group.id = "sidebarPluginNavGroup";
+  group.className = "nav-section nav-group";
+  group.dataset.navGroup = "plugins_ext";
+  group.innerHTML = `
+    <button type="button" class="nav-group-toggle" data-toggle-group="plugins_ext" aria-expanded="true">
+      <span class="nav-group-title">EKLENTİLER</span>
+      <span class="nav-group-right"><span class="nav-group-chevron" aria-hidden="true">▾</span></span>
+    </button>
+    <div class="nav-group-body"><div class="nav-group-items"></div></div>
+  `;
+  group.querySelector(".nav-group-toggle")?.addEventListener("click", () => {
+    const collapsed = group.classList.toggle("collapsed");
+    group.querySelector(".nav-group-toggle")?.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  });
+  wrap.appendChild(group);
+  return group.querySelector(".nav-group-items");
+}
+
+function cleanupEmptyPluginSidebarGroup() {
+  const group = document.getElementById("sidebarPluginNavGroup");
+  if (!group) return;
+  const items = group.querySelector(".nav-group-items");
+  if (!items || !items.children.length) {
+    group.remove();
+  }
+}
+
+export function getPluginNavViewMeta(viewId) {
+  return pluginNavPages.get(viewId) || null;
+}
+
+export function renderPluginNavView(viewId) {
+  const meta = pluginNavPages.get(viewId);
+  if (!meta || !meta.containerEl) return false;
+  try {
+    if (typeof meta.render === "function") {
+      Promise.resolve(meta.render(meta.containerEl)).catch((err) => {
+        meta.containerEl.innerHTML = `<div class="panel" style="padding:20px;color:var(--danger)"><i>error</i> ${esc(err?.message || String(err))}</div>`;
+      });
+    }
+    return true;
+  } catch (err) {
+    meta.containerEl.innerHTML = `<div class="panel" style="padding:20px;color:var(--danger)"><i>error</i> ${esc(err?.message || String(err))}</div>`;
+    return true;
+  }
+}
+
+export function renderPluginEntryActions(entry, containerEl) {
+  if (!containerEl) return;
+  containerEl.innerHTML = "";
+  if (!entry || !pluginEntryActions.length) return;
+  const cat = String(entry.category || "").toLowerCase();
+  const matching = pluginEntryActions.filter((a) => {
+    if (!a.categories || !a.categories.length) return true;
+    return a.categories.includes(cat);
+  });
+  for (const act of matching) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-secondary btn-sm";
+    btn.dataset.pluginUi = act.pluginId;
+    btn.innerHTML = `${iconHtml(act.icon, "extension")} <span>${esc(act.label)}</span>`;
+    btn.addEventListener("click", () => {
+      Promise.resolve(act.onClick(entry)).catch((err) => toast(err?.message || String(err), "error"));
+    });
+    containerEl.appendChild(btn);
+  }
+}
+
 function buildPluginSdk(pluginId, cleanups) {
   return {
+    apiVersion: 2,
     pluginId,
     toast,
     api,
     esc,
+    iconHtml,
+    getLanguage: () => state.prefs?.language || "tr",
+    getActiveThemes: () => [...(activeBundleCache?.active_theme_ids || [])],
     getEntries: () => [...state.entries],
     refreshEntries: () => actions.loadEntries?.(),
+    switchView: (view, category = null) => actions.switchView?.(view, category),
     callRoute: async (method, subpath, body = null) => {
       const cleanSub = String(subpath || "").replace(/^\/+/, "");
       const opts = { method: String(method || "GET").toUpperCase() };
@@ -167,7 +255,7 @@ function buildPluginSdk(pluginId, cleanups) {
       return api(`/api/plugins/${encodeURIComponent(pluginId)}/custom/${cleanSub}`, opts);
     },
     showReportModal: (title, html) => showPluginReportModal(title, html),
-    registerTopbarButton: ({ id = "btn", label = "Eklenti", icon = "🧩", title = "", onClick }) => {
+    registerTopbarButton: ({ id = "btn", label = "Eklenti", icon = "extension", title = "", onClick }) => {
       const wrap = document.querySelector(".topbar-actions");
       if (!wrap) return;
       const domId = `plbtn_${pluginId}_${id}`;
@@ -178,7 +266,7 @@ function buildPluginSdk(pluginId, cleanups) {
       btn.className = "btn-secondary btn-sm";
       btn.dataset.pluginUi = pluginId;
       btn.title = title || label;
-      btn.textContent = `${icon} ${label}`.trim();
+      btn.innerHTML = `${iconHtml(icon, "extension")} <span>${esc(label)}</span>`;
       if (typeof onClick === "function") {
         btn.addEventListener("click", () => {
           Promise.resolve(onClick()).catch((err) => toast(err?.message || String(err), "error"));
@@ -186,6 +274,70 @@ function buildPluginSdk(pluginId, cleanups) {
       }
       wrap.prepend(btn);
       cleanups.push(() => btn.remove());
+    },
+    registerNavPage: ({ id = "page", label = "Eklenti", icon = "extension", title = "", subtitle = "", accent = "#38bdf8", render }) => {
+      const safeId = String(id || "page").replace(/[^a-z0-9_-]/gi, "");
+      const viewId = `plpage_${pluginId}_${safeId}`;
+      const navItems = ensurePluginSidebarGroup();
+      const viewsWrap = document.querySelector(".main-content") || document.querySelector(".views-container");
+      if (!navItems || !viewsWrap) return null;
+
+      document.getElementById(`nav_${viewId}`)?.remove();
+      document.getElementById(`view-${viewId}`)?.remove();
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = `nav_${viewId}`;
+      btn.className = "nav-item";
+      btn.dataset.view = viewId;
+      btn.dataset.pluginUi = pluginId;
+      btn.style.setProperty("--nav-accent", accent || "#38bdf8");
+      btn.innerHTML = `<span class="nav-icon-wrap">${iconHtml(icon, "extension", "nav-icon")}</span><span class="nav-label">${esc(label)}</span>`;
+      btn.addEventListener("click", () => actions.switchView?.(viewId));
+      navItems.appendChild(btn);
+
+      const sec = document.createElement("section");
+      sec.className = "view";
+      sec.id = `view-${viewId}`;
+      sec.dataset.pluginUi = pluginId;
+      viewsWrap.appendChild(sec);
+
+      pluginNavPages.set(viewId, {
+        pluginId,
+        viewId,
+        title: title || label,
+        subtitle: subtitle || "",
+        icon: icon || "extension",
+        render,
+        containerEl: sec,
+      });
+
+      cleanups.push(() => {
+        pluginNavPages.delete(viewId);
+        btn.remove();
+        sec.remove();
+        cleanupEmptyPluginSidebarGroup();
+        if (state.currentView === viewId) {
+          actions.switchView?.("dashboard");
+        }
+      });
+      return viewId;
+    },
+    registerEntryAction: ({ id = "act", label = "Eklenti", icon = "extension", categories = null, onClick }) => {
+      if (typeof onClick !== "function") return;
+      const rec = {
+        pluginId,
+        id: String(id || "act"),
+        label: String(label || "Eklenti"),
+        icon: String(icon || "extension"),
+        categories: Array.isArray(categories) ? categories.map((c) => String(c).toLowerCase()) : null,
+        onClick,
+      };
+      pluginEntryActions = pluginEntryActions.filter((a) => !(a.pluginId === pluginId && a.id === rec.id));
+      pluginEntryActions.push(rec);
+      cleanups.push(() => {
+        pluginEntryActions = pluginEntryActions.filter((a) => a !== rec);
+      });
     },
   };
 }
@@ -270,6 +422,99 @@ function syncPluginThemeClasses(bundle) {
   } else {
     delete document.documentElement.dataset.pluginThemes;
   }
+  const cs = bundle?.theme?.color_scheme;
+  if (cs === "light" || cs === "dark") {
+    document.documentElement.dataset.pluginColorScheme = cs;
+  } else {
+    delete document.documentElement.dataset.pluginColorScheme;
+  }
+}
+
+let iconPackObserver = null;
+
+function stampIconElements(root = document.body) {
+  if (!root) return;
+  const list = root.nodeType === 1 && root.tagName === "I"
+    ? [root]
+    : (root.querySelectorAll ? root.querySelectorAll("i") : []);
+  for (let i = 0; i < list.length; i++) {
+    const el = list[i];
+    const name = (el.textContent || "").trim();
+    if (/^[a-z][a-z0-9_]{0,40}$/.test(name) && el.dataset.ic !== name) {
+      el.dataset.ic = name;
+    }
+  }
+}
+
+function applyPluginIconPack(iconPack) {
+  let styleEl = document.getElementById("medyaPluginIconPackStyle");
+  const icons = iconPack && typeof iconPack.icons === "object" ? iconPack.icons : {};
+  const entries = Object.entries(icons);
+
+  if (!entries.length) {
+    if (styleEl) styleEl.textContent = "";
+    if (iconPackObserver) {
+      iconPackObserver.disconnect();
+      iconPackObserver = null;
+    }
+    delete document.documentElement.dataset.pluginIconPack;
+    return;
+  }
+
+  if (!styleEl) {
+    styleEl = document.createElement("style");
+    styleEl.id = "medyaPluginIconPackStyle";
+    document.head.appendChild(styleEl);
+  }
+
+  const renderMode = iconPack.pixelated ? "image-rendering: pixelated;" : "";
+  const rules = [
+    `i[data-ic].pl-ic-custom, ${entries.map(([k]) => `i[data-ic="${k}"]`).join(", ")} {
+  font-size: 0 !important;
+  color: transparent !important;
+  width: 18px;
+  height: 18px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  vertical-align: middle;
+  ${renderMode}
+}`,
+    `i.ic-xs[data-ic] { width: 14px; height: 14px; }`,
+    `i.ic-sm[data-ic] { width: 16px; height: 16px; }`,
+    `i.ic-lg[data-ic] { width: 22px; height: 22px; }`,
+    `i.ic-xl[data-ic] { width: 32px; height: 32px; }`,
+    `.empty-icon i[data-ic] { width: 36px; height: 36px; }`,
+    `.drama-gen-icon i[data-ic] { width: 36px; height: 36px; }`,
+    `.nav-icon[data-ic] { width: 16px; height: 16px; }`,
+    `.rating-badge i[data-ic] { width: 14px; height: 14px; }`,
+  ];
+  for (const [k, url] of entries) {
+    const safeUrl = String(url || "").replace(/["'()\\]/g, "");
+    if (safeUrl) {
+      rules.push(`i[data-ic="${k}"] { background-image: url("${safeUrl}"); }`);
+    }
+  }
+  styleEl.textContent = rules.join("\n");
+  document.documentElement.dataset.pluginIconPack = "1";
+
+  stampIconElements(document.body);
+  if (!iconPackObserver && typeof MutationObserver !== "undefined") {
+    iconPackObserver = new MutationObserver((mutations) => {
+      for (let i = 0; i < mutations.length; i++) {
+        const m = mutations[i];
+        if (m.type === "childList") {
+          for (let j = 0; j < m.addedNodes.length; j++) {
+            const n = m.addedNodes[j];
+            if (n.nodeType === 1) stampIconElements(n);
+          }
+        } else if (m.type === "characterData" && m.target?.parentElement?.tagName === "I") {
+          stampIconElements(m.target.parentElement);
+        }
+      }
+    });
+    iconPackObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
 }
 
 async function applyPluginBundle(bundle, { skipUiModules = false } = {}) {
@@ -283,6 +528,7 @@ async function applyPluginBundle(bundle, { skipUiModules = false } = {}) {
   syncPluginThemeClasses(bundle);
   applyCategoryOverrides(bundle?.categories);
   applyPresetOverrides(bundle?.presets);
+  applyPluginIconPack(bundle?.icon_pack);
   if (!skipUiModules) {
     await syncPluginUiModules(bundle);
   }
@@ -334,59 +580,68 @@ function renderPluginsList() {
     const isPy = p.type === "python";
     const riskLvl = p.security?.risk_level || (isPy ? "low" : "safe");
     const riskMeta = {
-      high:   { cls: "pl-risk-high",   text: "🔴 Yüksek Risk" },
-      medium: { cls: "pl-risk-medium", text: "🟠 Orta Risk" },
-      low:    { cls: "pl-risk-low",    text: "🟢 Düşük Risk" },
-      safe:   { cls: "pl-risk-safe",   text: "🛡️ Salt Görsel" },
-    }[riskLvl] || { cls: "pl-risk-low", text: "🟢 Düşük Risk" };
+      high: { cls: "pl-risk-high", text: "Yüksek Risk" },
+      medium: { cls: "pl-risk-medium", text: "Orta Risk" },
+      low: { cls: "pl-risk-low", text: "Düşük Risk" },
+      safe: { cls: "pl-risk-safe", text: "Salt Görsel" },
+    }[riskLvl] || { cls: "pl-risk-low", text: "Düşük Risk" };
     const typePill = isPy
-      ? `<span class="pl-pill pl-pill-py">🐍 Python Özellik</span>`
-      : `<span class="pl-pill pl-pill-json">🎨 JSON Kozmetik</span>`;
+      ? `<span class="pl-pill pl-pill-py"><i>code</i> Python Özellik</span>`
+      : `<span class="pl-pill pl-pill-json"><i>palette</i> JSON Kozmetik</span>`;
     const riskPill = isPy
       ? `<span class="pl-pill pl-risk-pill ${riskMeta.cls}" title="${esc(p.security?.summary || "")}">${riskMeta.text}</span>`
       : "";
     const tamperPill = p.tampered
-      ? `<span class="pl-pill pl-risk-high">🚨 Kod Değişti!</span>`
+      ? `<span class="pl-pill pl-risk-high"><i>report</i> Kod Değişti!</span>`
       : "";
     const srcPill = p.source === "builtin"
       ? `<span class="pl-pill pl-pill-src">Dahili Örnek</span>`
       : `<span class="pl-pill pl-pill-user">Kullanıcı</span>`;
     const showcasePill = p.showcase
-      ? `<span class="pl-pill pl-pill-showcase">✨ Vitrin Teması</span>`
+      ? `<span class="pl-pill pl-pill-showcase"><i>auto_awesome</i> Vitrin Teması</span>`
       : "";
     const swatches = (p.cosmetic?.preview_colors || []).length
       ? `<div class="pl-swatches">${p.cosmetic.preview_colors.map((c) => `<span class="pl-swatch" style="background:${esc(c)}" title="${esc(c)}"></span>`).join("")}</div>`
       : "";
     const errHtml = p.error
-      ? `<div class="pl-error-box">⚠️ ${esc(p.error)}</div>`
+      ? `<div class="pl-error-box"><i>warning</i> ${esc(p.error)}</div>`
+      : "";
+    const compatHtml = p.compat_warning
+      ? `<div class="pl-error-box" style="border-color:rgba(245,158,11,0.45);color:#f59e0b"><i>info</i> ${esc(p.compat_warning)}</div>`
       : "";
     const actionsHtml = (p.enabled && Array.isArray(p.actions) && p.actions.length)
       ? `<div class="pl-quick-actions">${p.actions.map((a) => `
           <button type="button" class="btn-secondary btn-xs" data-pl-action="${esc(p.id)}" data-pl-ep="${esc(a.endpoint)}" data-pl-method="${esc(a.method)}" title="${esc(a.description || a.label)}">
-            ${esc(a.icon || "⚡")} ${esc(a.label)}
+            ${iconHtml(a.icon, "bolt")} ${esc(a.label)}
           </button>`).join("")}</div>`
       : "";
     const logsHtml = (p.logs && p.logs.length)
-      ? `<details class="pl-logs-details"><summary>📋 Günlük (${p.logs.length})</summary><pre class="pl-logs-pre">${esc(p.logs.join("\n"))}</pre></details>`
+      ? `<details class="pl-logs-details"><summary><i>receipt_long</i> Günlük (${p.logs.length})</summary><pre class="pl-logs-pre">${esc(p.logs.join("\n"))}</pre></details>`
       : "";
     const inspectBtn = isPy
-      ? `<button type="button" class="btn-ghost btn-xs" data-pl-inspect="${esc(p.id)}" title="AST risk raporu ve kaynak kodunu incele">🛡️ İncele</button>`
+      ? `<button type="button" class="btn-ghost btn-xs" data-pl-inspect="${esc(p.id)}" title="AST risk raporu ve kaynak kodunu incele"><i>shield</i> İncele</button>`
       : "";
     const cfgBtn = (p.config_schema && p.config_schema.length)
-      ? `<button type="button" class="btn-ghost btn-xs" data-pl-cfg="${esc(p.id)}">⚙️ Ayarlar</button>`
+      ? `<button type="button" class="btn-ghost btn-xs" data-pl-cfg="${esc(p.id)}"><i>settings</i> Ayarlar</button>`
+      : "";
+    const editBtn = (!isPy && p.source === "user")
+      ? `<button type="button" class="btn-ghost btn-xs" data-pl-edit="${esc(p.id)}" title="Temayı Görsel Oluşturucu'da düzenle"><i>edit</i> Düzenle</button>`
+      : "";
+    const exportZipBtn = (p.is_folder || p.has_assets)
+      ? `<button type="button" class="btn-ghost btn-xs" data-pl-export-zip="${esc(p.id)}" title="Tüm dosya ve varlıklarla kurulabilir .zip paketi indir"><i>folder_zip</i> ZIP</button>`
       : "";
     const exportBtn = !isPy
-      ? `<button type="button" class="btn-ghost btn-xs" data-pl-export="${esc(p.id)}" title="JSON eklenti dosyasını indir">⬇️ JSON</button>`
+      ? `<button type="button" class="btn-ghost btn-xs" data-pl-export="${esc(p.id)}" title="Tek-dosya JSON temasını indir"><i>download</i> JSON</button>`
       : "";
     const delBtn = p.source === "user"
-      ? `<button type="button" class="btn-danger-outline btn-xs" data-pl-del="${esc(p.id)}" title="Kullanıcı eklentisini kaldır">🗑️</button>`
+      ? `<button type="button" class="btn-danger-outline btn-xs" data-pl-del="${esc(p.id)}" title="Kullanıcı eklentisini kaldır"><i>delete</i></button>`
       : "";
 
     return `
       <article class="panel pl-card ${p.enabled ? "is-enabled" : ""} ${p.error || p.tampered ? "has-error" : ""}">
         <div class="pl-card-top">
           <div class="pl-card-title-row">
-            <span class="pl-card-icon">${esc(p.icon || (isPy ? "🐍" : "🎨"))}</span>
+            <span class="pl-card-icon">${iconHtml(p.icon, isPy ? "code_blocks" : "palette")}</span>
             <div>
               <div class="pl-card-name">${esc(p.name)} <small style="color:var(--text-dim);font-weight:500">v${esc(p.version)}</small></div>
               <div class="pl-card-meta">${showcasePill}${typePill}${riskPill}${tamperPill}${srcPill}<span class="pl-author">by ${esc(p.author)}</span></div>
@@ -400,12 +655,13 @@ function renderPluginsList() {
         <p class="pl-card-desc">${esc(p.description || "Açıklama eklenmemiş.")}</p>
         ${swatches}
         ${actionsHtml}
+        ${compatHtml}
         ${errHtml}
         ${logsHtml}
         <div class="pl-card-foot">
           <code class="pl-id-tag">${esc(p.id)}</code>
           <div class="pl-card-btns">
-            ${inspectBtn}${cfgBtn}${exportBtn}${delBtn}
+            ${inspectBtn}${cfgBtn}${editBtn}${exportZipBtn}${exportBtn}${delBtn}
           </div>
         </div>
       </article>
@@ -424,6 +680,17 @@ function renderPluginsList() {
   wrap.querySelectorAll("[data-pl-cfg]").forEach((btn) => {
     btn.addEventListener("click", () => openPluginConfigModal(btn.dataset.plCfg));
   });
+  wrap.querySelectorAll("[data-pl-edit]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const pl = pluginsCache.find((x) => x.id === btn.dataset.plEdit);
+      if (pl) openThemeBuilderModal(pl);
+    });
+  });
+  wrap.querySelectorAll("[data-pl-export-zip]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      window.location.href = `/api/plugins/${encodeURIComponent(btn.dataset.plExportZip)}/export-zip`;
+    });
+  });
   wrap.querySelectorAll("[data-pl-export]").forEach((btn) => {
     btn.addEventListener("click", () => {
       window.location.href = `/api/plugins/${encodeURIComponent(btn.dataset.plExport)}/export`;
@@ -439,7 +706,7 @@ function renderSafeModeUi() {
   const lbl = $("#plSafeModeStatus");
   const banner = $("#plSecurityBanner");
   if (chk) chk.checked = pluginsSafeMode;
-  if (lbl) lbl.textContent = pluginsSafeMode ? "(AÇIK — Python Kilitli)" : "(Kapalı)";
+  if (lbl) lbl.textContent = pluginsSafeMode ? "Açık" : "Kapalı";
   if (banner) banner.classList.toggle("is-safe-mode", pluginsSafeMode);
 }
 
@@ -458,8 +725,8 @@ async function handleToggleSafeMode(enabled) {
     await loadPluginsManager();
     toast(
       pluginsSafeMode
-        ? "🔒 Güvenli Mod açıldı — tüm Python eklentileri durduruldu."
-        : "🔓 Güvenli Mod kapatıldı.",
+        ?"Güvenli Mod açıldı — tüm Python eklentileri durduruldu."
+        : "Güvenli Mod kapatıldı.",
       "info"
     );
   } catch (err) {
@@ -489,16 +756,16 @@ async function openPluginTrustModal(pluginId, checkboxEl = null, enableAfter = t
     const riskBadge = $("#plTrustRiskBadge");
     if (riskBadge) {
       const map = {
-        high:   ["pl-risk-high",   "🔴 Yüksek Risk"],
-        medium: ["pl-risk-medium", "🟠 Orta Risk"],
-        low:    ["pl-risk-low",    "🟢 Düşük Risk"],
-        safe:   ["pl-risk-safe",   "🛡️ Salt Görsel"],
+        high: ["pl-risk-high", "Yüksek Risk"],
+        medium: ["pl-risk-medium", "Orta Risk"],
+        low: ["pl-risk-low", "Düşük Risk"],
+        safe: ["pl-risk-safe", "Salt Görsel"],
       };
       const [cls, txt] = map[riskLvl] || map.low;
       riskBadge.className = `pl-pill pl-risk-pill ${cls}`;
       riskBadge.textContent = txt;
     }
-    if ($("#plTrustTitle")) $("#plTrustTitle").textContent = `🛡️ Güvenlik İncelemesi — ${pl.name || pluginId}`;
+    if ($("#plTrustTitle")) $("#plTrustTitle").textContent = `Güvenlik İncelemesi — ${pl.name || pluginId}`;
     if ($("#plTrustPluginMeta")) {
       $("#plTrustPluginMeta").innerHTML = `<strong>${esc(pl.name || pluginId)}</strong> <small style="color:var(--text-dim)">v${esc(pl.version || "1.0.0")} · by ${esc(pl.author || "Topluluk")}</small>`;
     }
@@ -510,11 +777,11 @@ async function openPluginTrustModal(pluginId, checkboxEl = null, enableAfter = t
     if (findingsEl) {
       const list = Array.isArray(sec.findings) ? sec.findings : [];
       if (!list.length) {
-        findingsEl.innerHTML = `<div class="pl-finding-ok">✅ Statik AST taramasında riskli sistem, dosya veya ağ çağrısı bulunmadı.</div>`;
+        findingsEl.innerHTML = `<div class="pl-finding-ok"><i>check_circle</i> Statik AST taramasında riskli sistem, dosya veya ağ çağrısı bulunmadı.</div>`;
       } else {
         findingsEl.innerHTML = list.map((f) => `
           <div class="pl-finding-row pl-finding-${esc(f.level || "medium")}">
-            <span class="pl-finding-badge">${f.level === "high" ? "🔴" : "🟠"} <code>${esc(f.symbol)}</code></span>
+            <span class="pl-finding-badge">${f.level === "high" ? "<i>circle</i>" : "<i>circle</i>"} <code>${esc(f.symbol)}</code></span>
             <span class="pl-finding-desc">${esc(f.reason)}</span>
             <small class="pl-finding-loc">${esc(f.file)}${f.line ? `:${f.line}` : ""}</small>
           </div>
@@ -530,7 +797,7 @@ async function openPluginTrustModal(pluginId, checkboxEl = null, enableAfter = t
         codeBox.innerHTML = `<div style="color:var(--text-dim);font-size:12px">Önizlenecek kod dosyası yok.</div>`;
       } else {
         codeBox.innerHTML = entries.map(([fname, content]) => `
-          <div class="pl-code-file-head">📄 ${esc(fname)}</div>
+          <div class="pl-code-file-head"><i>description</i> ${esc(fname)}</div>
           <pre class="pl-code-pre">${esc(content)}</pre>
         `).join("");
       }
@@ -572,7 +839,7 @@ async function loadPluginsManager() {
     pluginsSafeMode = Boolean(res.safe_mode);
     activeBundleCache = res.bundle || activeBundleCache;
     if ($("#pluginsFolderHint") && res.user_dir) {
-      $("#pluginsFolderHint").textContent = `📁 Kullanıcı eklentileri: ${res.user_dir}`;
+      $("#pluginsFolderHint").textContent = `Kullanıcı eklentileri: ${res.user_dir}`;
     }
     renderSafeModeUi();
     updatePluginsNavBadge();
@@ -612,7 +879,7 @@ async function handleTogglePlugin(pluginId, enabled, checkboxEl) {
   if (enabled && pl && pl.type === "python") {
     if (pluginsSafeMode) {
       checkboxEl.checked = false;
-      toast("🔒 Güvenli Mod açıkken Python eklentileri etkinleştirilemez.", "error");
+      toast("Güvenli Mod açıkken Python eklentileri etkinleştirilemez.", "error");
       return;
     }
     if (!pl.trusted || pl.tampered) {
@@ -626,7 +893,7 @@ async function handleTogglePlugin(pluginId, enabled, checkboxEl) {
 async function handleRunPluginAction(pluginId, method, endpoint, btn) {
   const orig = btn.textContent;
   btn.disabled = true;
-  btn.textContent = "⏳...";
+  btn.textContent = "...";
   try {
     const cleanSub = String(endpoint || "").replace(/^\/+/, "");
     const res = await api(`/api/plugins/${encodeURIComponent(pluginId)}/custom/${cleanSub}`, {
@@ -692,7 +959,7 @@ async function handleReloadPlugins() {
   const btn = $("#btnReloadPlugins");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ Yenileniyor...";
+    btn.textContent = "Yenileniyor...";
   }
   try {
     const res = await api("/api/plugins/reload", { method: "POST" });
@@ -711,7 +978,7 @@ async function handleReloadPlugins() {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "🔄 Yenile";
+      btn.textContent = "Yenile";
     }
   }
 }
@@ -724,7 +991,7 @@ function openPluginConfigModal(pluginId) {
   const pl = pluginsCache.find((x) => x.id === pluginId);
   if (!pl || !pl.config_schema?.length) return;
   editingConfigPluginId = pluginId;
-  $("#pluginConfigTitle").textContent = `⚙️ ${pl.name} — Ayarlar`;
+  $("#pluginConfigTitle").textContent = ` ${pl.name} — Ayarlar`;
   const cfg = pl.config || {};
   $("#pluginConfigFields").innerHTML = pl.config_schema.map((f) => {
     const val = cfg[f.key] !== undefined ? cfg[f.key] : f.default;
@@ -791,6 +1058,7 @@ function collectThemeBuilderManifest() {
   const name = ($("#tbName")?.value || "").trim() || "Özel Temam";
   const id = ($("#tbId")?.value || "").trim().toLowerCase();
   const author = ($("#tbAuthor")?.value || "").trim() || "Ben";
+  const icon = ($("#tbIcon")?.value || "").trim() || "palette";
   const desc = ($("#tbDesc")?.value || "").trim() || "Görsel Tema Oluşturucu ile oluşturuldu.";
   const bgBase = $("#tbBgBase")?.value || "#090d16";
   const bgElevated = $("#tbBgElevated")?.value || "#0f1624";
@@ -798,7 +1066,10 @@ function collectThemeBuilderManifest() {
   const accent = $("#tbAccent")?.value || "#38bdf8";
   const accent2 = $("#tbAccent2")?.value || "#a855f7";
   const textMain = $("#tbTextMain")?.value || "#f1f5f9";
-  const radius = Number($("#tbRadius")?.value || 12);
+  const textMuted = $("#tbTextMuted")?.value || "#94a3b8";
+  const borderCol = $("#tbBorder")?.value || "#334155";
+  const radius = Math.max(0, Number($("#tbRadius")?.value ?? 12));
+  const colorScheme = ($("#tbColorScheme")?.value || "").trim();
   const fontFamily = ($("#tbFont")?.value || "").trim();
   const wallpaperUrl = ($("#tbWallpaperUrl")?.value || "").trim();
   const wallpaperOpacity = Number($("#tbWallpaperOpacity")?.value || 0.22);
@@ -810,11 +1081,12 @@ function collectThemeBuilderManifest() {
     version: "1.0.0",
     author,
     description: desc,
-    icon: "🎨",
+    icon,
     type: "cosmetic",
     exclusive_theme: true,
     preview_colors: [bgBase, bgCard, accent, accent2],
     theme: {
+      color_scheme: colorScheme,
       variables: {
         "--bg-base": bgBase,
         "--bg-elevated": bgElevated,
@@ -824,8 +1096,11 @@ function collectThemeBuilderManifest() {
         "--accent": accent,
         "--accent-2": accent2,
         "--text-main": textMain,
+        "--text-muted": textMuted,
+        "--border": borderCol,
+        "--radius-sm": `${Math.max(0, radius - 4)}px`,
         "--radius-md": `${radius}px`,
-        "--radius-lg": `${radius + 4}px`,
+        "--radius-lg": `${radius === 0 ? 0 : radius + 4}px`,
       },
       font_family: fontFamily,
       background_gradient: `radial-gradient(ellipse 65% 45% at 15% 0%, ${accent}24, transparent 60%), radial-gradient(ellipse 55% 45% at 88% 10%, ${accent2}24, transparent 60%)`,
@@ -836,16 +1111,61 @@ function collectThemeBuilderManifest() {
   };
 }
 
-function openThemeBuilderModal() {
+function normalizeHexColor(val, fallback) {
+  const s = String(val || "").trim();
+  return /^#[0-9a-f]{6}$/i.test(s) ? s : fallback;
+}
+
+function openThemeBuilderModal(existingPlugin = null) {
   previewActive = false;
+  editingThemePluginId = existingPlugin?.id || null;
   $("#themeBuilderForm")?.reset();
-  $("#tbRadiusVal").textContent = "12px";
-  $("#tbWpOpVal").textContent = "%22";
+  if ($("#tbId")) $("#tbId").readOnly = false;
+
+  if (existingPlugin && existingPlugin.cosmetic) {
+    const t = existingPlugin.cosmetic.theme || {};
+    const v = t.variables || {};
+    if ($("#tbModalTitle")) $("#tbModalTitle").innerHTML = `<i>edit</i> Temayı Düzenle — ${esc(existingPlugin.name)}`;
+    if ($("#tbName")) $("#tbName").value = existingPlugin.name || "";
+    if ($("#tbId")) {
+      $("#tbId").value = existingPlugin.id || "";
+      $("#tbId").readOnly = true;
+    }
+    if ($("#tbAuthor")) $("#tbAuthor").value = existingPlugin.author || "";
+    if ($("#tbIcon")) $("#tbIcon").value = existingPlugin.icon || "palette";
+    if ($("#tbDesc")) $("#tbDesc").value = existingPlugin.description || "";
+    if ($("#tbBgBase")) $("#tbBgBase").value = normalizeHexColor(v["--bg-base"], "#090d16");
+    if ($("#tbBgElevated")) $("#tbBgElevated").value = normalizeHexColor(v["--bg-elevated"], "#0f1624");
+    if ($("#tbBgCard")) $("#tbBgCard").value = normalizeHexColor(v["--bg-card"], "#141d2f");
+    if ($("#tbAccent")) $("#tbAccent").value = normalizeHexColor(v["--accent"], "#38bdf8");
+    if ($("#tbAccent2")) $("#tbAccent2").value = normalizeHexColor(v["--accent-2"], "#a855f7");
+    if ($("#tbTextMain")) $("#tbTextMain").value = normalizeHexColor(v["--text-main"], "#f1f5f9");
+    if ($("#tbTextMuted")) $("#tbTextMuted").value = normalizeHexColor(v["--text-muted"], "#94a3b8");
+    if ($("#tbBorder")) $("#tbBorder").value = normalizeHexColor(v["--border"], "#334155");
+    const rad = parseInt(String(v["--radius-md"] || "12"), 10);
+    const safeRad = Number.isFinite(rad) ? Math.max(0, Math.min(22, rad)) : 12;
+    if ($("#tbRadius")) $("#tbRadius").value = String(safeRad);
+    if ($("#tbRadiusVal")) $("#tbRadiusVal").textContent = `${safeRad}px`;
+    if ($("#tbColorScheme")) $("#tbColorScheme").value = t.color_scheme || "dark";
+    if ($("#tbFont")) $("#tbFont").value = t.font_family || "";
+    if ($("#tbWallpaperUrl")) $("#tbWallpaperUrl").value = t.wallpaper_url || "";
+    const op = Number.isFinite(Number(t.wallpaper_opacity)) ? Number(t.wallpaper_opacity) : 0.22;
+    if ($("#tbWallpaperOpacity")) $("#tbWallpaperOpacity").value = String(op);
+    if ($("#tbWpOpVal")) $("#tbWpOpVal").textContent = `%${Math.round(op * 100)}`;
+    if ($("#tbCustomCss")) $("#tbCustomCss").value = existingPlugin.cosmetic.custom_css || "";
+  } else {
+    if ($("#tbModalTitle")) $("#tbModalTitle").innerHTML = "<i>palette</i> Görsel Tema &amp; JSON Eklenti Oluşturucu";
+    if ($("#tbIcon")) $("#tbIcon").value = "palette";
+    if ($("#tbRadiusVal")) $("#tbRadiusVal").textContent = "12px";
+    if ($("#tbWpOpVal")) $("#tbWpOpVal").textContent = "%22";
+  }
+
   $("#pluginThemeBuilderModal").classList.add("open");
   $("#pluginThemeBuilderModal").setAttribute("aria-hidden", "false");
 }
 
 function closeThemeBuilderModal() {
+  editingThemePluginId = null;
   $("#pluginThemeBuilderModal")?.classList.remove("open");
   $("#pluginThemeBuilderModal")?.setAttribute("aria-hidden", "true");
   if (previewActive && activeBundleCache) {
@@ -863,7 +1183,7 @@ function previewThemeFromBuilder() {
     presets: {},
     custom_css: m.custom_css,
   }, { skipUiModules: true });
-  toast("Canlı tema önizlemesi uygulandı 👁️ (Kaydetmezsen kapatınca eski haline döner)", "info");
+  toast("Canlı tema önizlemesi uygulandı (Kaydetmezsen kapatınca eski haline döner)", "info");
 }
 
 function downloadThemeJsonFromBuilder() {
@@ -877,7 +1197,7 @@ function downloadThemeJsonFromBuilder() {
   a.download = `${slug}.json`;
   a.click();
   URL.revokeObjectURL(url);
-  toast(`"${slug}.json" indirildi ⬇️`, "success");
+  toast(`"${slug}.json"indirildi`, "success");
 }
 
 async function saveThemeFromBuilder(ev) {
@@ -893,7 +1213,7 @@ async function saveThemeFromBuilder(ev) {
     await applyPluginBundle(activeBundleCache);
     closeThemeBuilderModal();
     await loadPluginsManager();
-    toast(`"${manifest.name}" teması oluşturuldu ve etkinleştirildi 🎨`, "success");
+    toast(`"${manifest.name}"teması oluşturuldu ve etkinleştirildi`, "success");
   } catch (err) {
     toast(err.message, "error");
   }
@@ -911,7 +1231,7 @@ export function bindPluginEvents() {
   });
 
   $("#btnReloadPlugins")?.addEventListener("click", handleReloadPlugins);
-  $("#btnOpenThemeBuilder")?.addEventListener("click", openThemeBuilderModal);
+  $("#btnOpenThemeBuilder")?.addEventListener("click", () => openThemeBuilderModal(null));
   $("#inputPluginInstall")?.addEventListener("change", (ev) => {
     handleInstallPluginFile(ev.target.files?.[0]);
     ev.target.value = "";

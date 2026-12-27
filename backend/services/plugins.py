@@ -21,12 +21,18 @@ from typing import Any, Callable
 
 from .. import config, db, logger as app_logger
 
+PLUGIN_API_VERSION = 2
 VALID_PLUGIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,48}$")
 VALID_CSS_VAR_RE = re.compile(r"^--[a-z0-9-]{2,40}$")
 VALID_HOOK_EVENTS = {
+    "app_started",
+    "entry_before_save",
     "entry_created",
     "entry_updated",
     "entry_deleted",
+    "episode_updated",
+    "drama_updated",
+    "calendar_updated",
     "sync_completed",
     "search_results",
 }
@@ -121,12 +127,41 @@ def _append_log(plugin_id: str, message: str) -> None:
             del buf[:-40]
 
 
+def _sanitize_icon_field(raw: Any, default: str = "extension") -> str:
+    """Material Symbols adı (ör. 'palette', 'sports_esports') veya tek emoji döndürür; <i ...>name</i> geldiyse ayıklar."""
+    s = str(raw or "").strip()
+    if not s:
+        return default
+    m = re.match(r"^<i\b[^>]*>\s*([a-z][a-z0-9_]{0,40})\s*</i>$", s, flags=re.IGNORECASE)
+    if m:
+        return m.group(1).lower()
+    if "<" in s or ">" in s:
+        return default
+    return s[:48]
+
+
+def _parse_version_tuple(raw: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", str(raw or ""))
+    return tuple(int(n) for n in nums[:4]) if nums else (0,)
+
+
+def _check_min_app_version(min_ver: str) -> str:
+    mv = str(min_ver or "").strip()
+    if not mv:
+        return ""
+    if _parse_version_tuple(config.APP_VERSION) < _parse_version_tuple(mv):
+        return f"Bu eklenti en az Medya Günlüğü v{mv} gerektirir (mevcut: v{config.APP_VERSION})."
+    return ""
+
+
 class PluginContext:
-    """Python eklentilerine sunulan güvenli ve izole uygulama arayüzü (SDK)."""
+    """Python eklentilerine sunulan güvenli ve izole uygulama arayüzü (SDK v2)."""
 
     def __init__(self, plugin_id: str, plugin_dir: Path, runtime: _LoadedPythonRuntime) -> None:
         self.plugin_id = plugin_id
         self.plugin_dir = plugin_dir
+        self.api_version = PLUGIN_API_VERSION
+        self.app_version = config.APP_VERSION
         self._runtime = runtime
         self.data_dir = config.PLUGINS_USER_DIR / "_storage" / plugin_id
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -162,7 +197,7 @@ class PluginContext:
         action_id: str,
         label: str,
         *,
-        icon: str = "⚡",
+        icon: str = "bolt",
         method: str = "POST",
         endpoint: str = "/run",
         description: str = "",
@@ -172,7 +207,7 @@ class PluginContext:
             {
                 "id": str(action_id or "action")[:40],
                 "label": str(label or "Çalıştır")[:60],
-                "icon": str(icon or "⚡")[:8],
+                "icon": _sanitize_icon_field(icon, "bolt"),
                 "method": str(method or "POST").strip().upper(),
                 "endpoint": clean_ep,
                 "description": str(description or "")[:160],
@@ -200,6 +235,123 @@ class PluginContext:
             finally:
                 conn.close()
         return [db.row_to_dict(r) for r in rows]
+
+    def get_entry(self, entry_id: int) -> dict[str, Any] | None:
+        """Tek bir kütüphane kaydını ID ile getirir."""
+        with db.DB_LOCK:
+            conn = db.get_db()
+            try:
+                row = conn.execute("SELECT * FROM entries WHERE id = ?", (int(entry_id),)).fetchone()
+            finally:
+                conn.close()
+        return db.row_to_dict(row) if row else None
+
+    def create_entry(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Güvenli şema doğrulamasıyla yeni bir kütüphane kaydı oluşturur (importer/otomasyon eklentileri için)."""
+        clean = db.sanitize_entry_payload(payload, partial=False)
+        ts = db.now_iso()
+        with db.DB_LOCK:
+            conn = db.get_db()
+            try:
+                cur = conn.execute(
+                    """
+                    INSERT INTO entries (
+                        title, category, status, start_date, end_date,
+                        progress_current, progress_total, progress_unit,
+                        rating, platform_meta, notes, cover_url, favorite,
+                        external_id, source_url, tags, priority, synopsis, release_date, review_json, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        clean["title"], clean["category"], clean["status"],
+                        clean["start_date"], clean["end_date"],
+                        clean["progress_current"], clean["progress_total"], clean["progress_unit"],
+                        clean["rating"], clean["platform_meta"], clean["notes"],
+                        clean["cover_url"], clean["favorite"],
+                        clean.get("external_id", ""), clean.get("source_url", ""), clean.get("tags", ""),
+                        clean.get("priority", "medium"), clean.get("synopsis", ""), clean.get("release_date", ""),
+                        clean.get("review_json", "{}"),
+                        ts, ts,
+                    ),
+                )
+                eid = cur.lastrowid
+                conn.commit()
+                row = conn.execute("SELECT * FROM entries WHERE id = ?", (eid,)).fetchone()
+            finally:
+                conn.close()
+        return db.row_to_dict(row)
+
+    def update_entry(self, entry_id: int, fields: dict[str, Any]) -> dict[str, Any]:
+        """Var olan bir kaydın alanlarını güvenli doğrulamayla kısmen günceller."""
+        clean = db.sanitize_entry_payload(fields, partial=True)
+        if not clean:
+            raise ValueError("Güncellenecek alan yok.")
+        clean["updated_at"] = db.now_iso()
+        cols = ", ".join(f"{k} = ?" for k in clean.keys())
+        vals = list(clean.values()) + [int(entry_id)]
+        with db.DB_LOCK:
+            conn = db.get_db()
+            try:
+                if not conn.execute("SELECT id FROM entries WHERE id = ?", (int(entry_id),)).fetchone():
+                    raise FileNotFoundError(f"Kayıt bulunamadı: #{entry_id}")
+                conn.execute(f"UPDATE entries SET {cols} WHERE id = ?", vals)
+                conn.commit()
+                row = conn.execute("SELECT * FROM entries WHERE id = ?", (int(entry_id),)).fetchone()
+            finally:
+                conn.close()
+        return db.row_to_dict(row)
+
+    def list_episodes(self, entry_id: int) -> list[dict[str, Any]]:
+        """Bir dizi/anime kaydının tüm bölümlerini döndürür."""
+        with db.DB_LOCK:
+            conn = db.get_db()
+            try:
+                rows = conn.execute(
+                    "SELECT * FROM episodes WHERE entry_id = ? ORDER BY season ASC, episode_number ASC",
+                    (int(entry_id),),
+                ).fetchall()
+            finally:
+                conn.close()
+        return [dict(r) for r in rows]
+
+    def list_dramas(self) -> list[dict[str, Any]]:
+        """Drama & Skandal kayıtlarını salt-okunur döndürür."""
+        from . import dramas as dramas_svc
+        return dramas_svc.list_dramas()
+
+    def list_calendar_events(self, year: int | None = None) -> list[dict[str, Any]]:
+        """Takvimdeki çıkış/hatırlatma etkinliklerini döndürür."""
+        sql = "SELECT * FROM calendar_events"
+        params: list[Any] = []
+        if year is not None:
+            sql += " WHERE event_date LIKE ?"
+            params.append(f"{int(year):04d}-%")
+        sql += " ORDER BY event_date ASC, id ASC"
+        with db.DB_LOCK:
+            conn = db.get_db()
+            try:
+                rows = conn.execute(sql, params).fetchall()
+            finally:
+                conn.close()
+        return [dict(r) for r in rows]
+
+    def add_calendar_event(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Takvime yeni bir çıkış/hatırlatma etkinliği ekler."""
+        from . import calendar as calendar_svc
+        return calendar_svc.create_calendar_event(payload)
+
+    def get_app_settings(self) -> dict[str, Any]:
+        """Gizli anahtarlar hariç genel arayüz tercihlerini (dil, yoğunluk, düzen modu vb.) döndürür."""
+        prefs = db.load_app_preferences()
+        return {
+            "app_version": config.APP_VERSION,
+            "api_version": PLUGIN_API_VERSION,
+            "language": prefs.get("language", "tr"),
+            "card_density": prefs.get("card_density", "normal"),
+            "font_scale": prefs.get("font_scale", "normal"),
+            "layout_mode": prefs.get("layout_mode", "auto"),
+            "reduce_motion": bool(prefs.get("reduce_motion", False)),
+        }
 
 
 # -------------------- Security Helpers (Path, CSS, Hash, AST Scanner) --------------------
@@ -542,6 +694,8 @@ def _sanitize_cosmetic_payload(raw_manifest: dict[str, Any], plugin_id: str, plu
 
     font_family = _sanitize_css_value(theme_raw.get("font_family") or "")
     bg_gradient = _sanitize_css_value(theme_raw.get("background_gradient") or "")
+    raw_cs = str(theme_raw.get("color_scheme") or raw_manifest.get("color_scheme") or "").strip().lower()
+    color_scheme = raw_cs if raw_cs in ("light", "dark") else ""
     wp_raw = str(theme_raw.get("wallpaper_url") or "").strip()[:600]
     wallpaper_url = ""
     if wp_raw:
@@ -566,7 +720,7 @@ def _sanitize_cosmetic_payload(raw_manifest: dict[str, Any], plugin_id: str, plu
             continue
         item: dict[str, str] = {}
         if cval.get("icon"):
-            item["icon"] = str(cval["icon"]).strip()[:8]
+            item["icon"] = str(cval["icon"]).strip()[:32]
         if cval.get("color"):
             col = _sanitize_css_value(cval["color"])
             if col:
@@ -585,7 +739,7 @@ def _sanitize_cosmetic_payload(raw_manifest: dict[str, Any], plugin_id: str, plu
         t_items = []
         for a in (tpl_val.get("items") or [])[:16]:
             if isinstance(a, dict) and str(a.get("title") or "").strip():
-                t_items.append({"icon": str(a.get("icon") or "🏆")[:8], "title": str(a["title"]).strip()[:80]})
+                t_items.append({"icon": _sanitize_icon_field(a.get("icon"), "military_tech"), "title": str(a["title"]).strip()[:80]})
         if t_items:
             award_templates[f"{plugin_id}:{tk}"] = {
                 "label": str(tpl_val.get("label") or tk).strip()[:60],
@@ -620,6 +774,28 @@ def _sanitize_cosmetic_payload(raw_manifest: dict[str, Any], plugin_id: str, plu
             if clean_vars.get(vk):
                 preview_colors.append(clean_vars[vk])
 
+    # Optional Theme Icon Pack (maps Material Symbols names -> plugin SVG/PNG assets)
+    ip_raw = raw_manifest.get("icon_pack") if isinstance(raw_manifest.get("icon_pack"), dict) else {}
+    ip_icons_raw = ip_raw.get("icons") if isinstance(ip_raw.get("icons"), dict) else {}
+    clean_icon_pack_icons: dict[str, str] = {}
+    for ikey, ipath in list(ip_icons_raw.items())[:250]:
+        ik = str(ikey or "").strip().lower()
+        if not re.match(r"^[a-z][a-z0-9_]{0,40}$", ik):
+            continue
+        pstr = str(ipath or "").strip().replace("\\", "/")[:300]
+        if not pstr or pstr.startswith("/") or ".." in pstr:
+            continue
+        ext = Path(pstr).suffix.lower()
+        if ext not in (".svg", ".png", ".webp"):
+            continue
+        cand = (plugin_dir / pstr).resolve()
+        if _is_within_dir(cand, plugin_dir) and cand.is_file():
+            clean_icon_pack_icons[ik] = f"/api/plugins/{plugin_id}/assets/{pstr}"
+    icon_pack = {
+        "pixelated": bool(ip_raw.get("pixelated", False)),
+        "icons": clean_icon_pack_icons,
+    }
+
     exclusive_theme = bool(raw_manifest.get("exclusive_theme", bool(clean_vars)))
 
     return {
@@ -629,10 +805,12 @@ def _sanitize_cosmetic_payload(raw_manifest: dict[str, Any], plugin_id: str, plu
             "variables": clean_vars,
             "font_family": font_family,
             "background_gradient": bg_gradient,
+            "color_scheme": color_scheme,
             "wallpaper_url": wallpaper_url,
             "wallpaper_opacity": wp_opacity,
         },
         "categories": clean_cats,
+        "icon_pack": icon_pack,
         "presets": {
             "award_templates": award_templates,
             "search_engines": search_engines,
@@ -717,17 +895,27 @@ def _parse_manifest_file(manifest_path: Path, source: str, is_single_file: bool)
             )
 
     cosmetic = _sanitize_cosmetic_payload(raw, pid, plugin_dir) if ptype == "cosmetic" else None
+    min_app_version = str(raw.get("min_app_version") or "").strip()[:24]
+    compat_warning = _check_min_app_version(min_app_version)
+    has_assets = False
+    if not is_single_file and plugin_dir.is_dir():
+        has_assets = (plugin_dir / "assets").is_dir() or bool(
+            cosmetic and ((cosmetic.get("icon_pack") or {}).get("icons"))
+        )
 
     return {
         "id": pid,
         "name": str(raw.get("name") or pid).strip()[:80],
         "version": str(raw.get("version") or "1.0.0").strip()[:24],
+        "min_app_version": min_app_version,
+        "compat_warning": compat_warning,
         "author": str(raw.get("author") or "Topluluk").strip()[:60],
         "description": str(raw.get("description") or "").strip()[:260],
-        "icon": str(raw.get("icon") or ("🎨" if ptype == "cosmetic" else "🐍")).strip()[:8],
+        "icon": _sanitize_icon_field(raw.get("icon"), "palette" if ptype == "cosmetic" else "code_blocks"),
         "type": ptype,
         "source": source,
         "is_single_file": is_single_file,
+        "has_assets": has_assets,
         "manifest_path": str(manifest_path),
         "plugin_dir": str(plugin_dir),
         "entry_py": entry_py,
@@ -973,6 +1161,27 @@ def apply_search_hook(category: str, query: str, results: list[dict[str, Any]]) 
     return cur
 
 
+def apply_entry_before_save_hook(payload: dict[str, Any], is_create: bool = True) -> dict[str, Any]:
+    """entry_before_save kancasını çalıştırır; eklenti kayıt kaydedilmeden önce alanları zenginleştirebilir."""
+    cur = dict(payload)
+    with _PLUGIN_LOCK:
+        targets = [
+            (rt.plugin_id, fn, rt.ctx)
+            for rt in _LOADED_PY.values()
+            for fn in rt.hooks.get("entry_before_save", [])
+        ]
+    for pid, fn, ctx in targets:
+        try:
+            out = fn(dict(cur), bool(is_create), ctx)
+            if isinstance(out, dict):
+                cur = out
+        except Exception as exc:
+            _PLUGIN_ERRORS[pid] = f"Kayıt öncesi kanca hatası: {exc}"
+            _append_log(pid, f"Kayıt öncesi kanca hatası: {exc}")
+            app_logger.error("plugins", f"entry_before_save hatası ({pid}): {exc}")
+    return cur
+
+
 def dispatch_plugin_route(
     plugin_id: str,
     method: str,
@@ -1104,9 +1313,12 @@ def get_active_frontend_bundle() -> dict[str, Any]:
         merged_vars: dict[str, str] = {}
         font_family = ""
         bg_gradient = ""
+        color_scheme = ""
         wallpaper_url = ""
         wallpaper_opacity = 0.22
         merged_cats: dict[str, dict[str, str]] = {}
+        merged_icon_pack: dict[str, str] = {}
+        icon_pack_pixelated = False
         merged_awards: dict[str, dict[str, Any]] = {}
         merged_search: dict[str, list[dict[str, str]]] = {}
         custom_css_parts: list[str] = []
@@ -1135,11 +1347,17 @@ def get_active_frontend_bundle() -> dict[str, Any]:
                     font_family = t["font_family"]
                 if t["background_gradient"]:
                     bg_gradient = t["background_gradient"]
+                if t.get("color_scheme"):
+                    color_scheme = t["color_scheme"]
                 if t["wallpaper_url"]:
                     wallpaper_url = t["wallpaper_url"]
                     wallpaper_opacity = t["wallpaper_opacity"]
                 for ck, cv in c["categories"].items():
                     merged_cats.setdefault(ck, {}).update(cv)
+                ip = c.get("icon_pack") or {}
+                if isinstance(ip.get("icons"), dict) and ip["icons"]:
+                    merged_icon_pack.update(ip["icons"])
+                    icon_pack_pixelated = bool(ip.get("pixelated", icon_pack_pixelated))
                 merged_awards.update(c["presets"]["award_templates"])
                 for ck, engs in c["presets"]["search_engines"].items():
                     merged_search.setdefault(ck, []).extend(engs)
@@ -1153,16 +1371,22 @@ def get_active_frontend_bundle() -> dict[str, Any]:
                 ui_scripts.append({"plugin_id": pid, "url": f"/api/plugins/{pid}/assets/{meta['ui_js']}"})
 
         return {
+            "api_version": PLUGIN_API_VERSION,
             "active_themes": active_themes,
             "active_theme_ids": active_theme_ids,
             "theme": {
                 "variables": merged_vars,
                 "font_family": font_family,
                 "background_gradient": bg_gradient,
+                "color_scheme": color_scheme,
                 "wallpaper_url": wallpaper_url,
                 "wallpaper_opacity": wallpaper_opacity,
             },
             "categories": merged_cats,
+            "icon_pack": {
+                "pixelated": icon_pack_pixelated,
+                "icons": merged_icon_pack,
+            },
             "presets": {
                 "award_templates": merged_awards,
                 "search_engines": merged_search,
@@ -1191,11 +1415,15 @@ def list_plugins_payload() -> dict[str, Any]:
                     "id": pid,
                     "name": meta["name"],
                     "version": meta["version"],
+                    "min_app_version": meta.get("min_app_version", ""),
+                    "compat_warning": meta.get("compat_warning", ""),
                     "author": meta["author"],
                     "description": meta["description"],
                     "icon": meta["icon"],
                     "type": meta["type"],
                     "source": meta["source"],
+                    "is_folder": not bool(meta.get("is_single_file")),
+                    "has_assets": bool(meta.get("has_assets")),
                     "enabled": pid in enabled_set,
                     "trusted": is_trusted,
                     "tampered": tampered,
@@ -1222,6 +1450,7 @@ def list_plugins_payload() -> dict[str, Any]:
         out.sort(key=lambda p: (0 if p["enabled"] else 1, 0 if p.get("showcase") else 1, 0 if p["type"] == "cosmetic" else 1, p["name"].lower()))
         return {
             "ok": True,
+            "api_version": PLUGIN_API_VERSION,
             "safe_mode": safe_mode,
             "plugins": out,
             "user_dir": str(config.PLUGINS_USER_DIR),
@@ -1252,7 +1481,7 @@ def save_cosmetic_plugin(payload: dict[str, Any], enable_after: bool = True) -> 
         "version": str(payload.get("version") or "1.0.0").strip()[:24],
         "author": str(payload.get("author") or "Kişisel Tema").strip()[:60],
         "description": str(payload.get("description") or "Görsel Tema Oluşturucu ile oluşturulan özel kozmetik eklenti.").strip()[:260],
-        "icon": str(payload.get("icon") or "🎨").strip()[:8],
+        "icon": _sanitize_icon_field(payload.get("icon"), "palette"),
         "type": "cosmetic",
         "exclusive_theme": bool(payload.get("exclusive_theme", True)),
         "theme": payload.get("theme") if isinstance(payload.get("theme"), dict) else {},
@@ -1311,11 +1540,11 @@ def install_uploaded_plugin(filename: str, raw_bytes: bytes) -> dict[str, Any]:
             raise ValueError("Geçerli bir .zip eklenti paketi değil.") from exc
         with zf:
             infos = [i for i in zf.infolist() if not i.is_dir()]
-            if not infos or len(infos) > 100:
-                raise ValueError("Zip paketi boş veya çok fazla dosya içeriyor (en fazla 100).")
+            if not infos or len(infos) > 250:
+                raise ValueError("Zip paketi boş veya çok fazla dosya içeriyor (en fazla 250).")
             total_uncompressed = sum(i.file_size for i in infos)
-            if total_uncompressed > 15 * 1024 * 1024:
-                raise ValueError("Açılmış eklenti boyutu 15 MB sınırını aşıyor.")
+            if total_uncompressed > 20 * 1024 * 1024:
+                raise ValueError("Açılmış eklenti boyutu 20 MB sınırını aşıyor.")
 
             # Validate paths & locate plugin.json (root or single top-level folder)
             rel_entries: list[tuple[zipfile.ZipInfo, list[str]]] = []
@@ -1477,6 +1706,31 @@ def export_plugin_json(plugin_id: str) -> tuple[str, bytes]:
         except Exception:
             pass
     return f"{pid}.json", manifest_bytes
+
+
+def export_plugin_zip(plugin_id: str) -> tuple[str, bytes]:
+    """Klasör tabanlı (assets/icon_pack/style.css/main.py) veya tek dosyalı bir eklentiyi kurulabilir .zip paketi olarak dışa aktarır."""
+    pid = str(plugin_id or "").strip().lower()
+    discovered = discover_plugins()
+    meta = discovered.get(pid)
+    if not meta:
+        raise FileNotFoundError("Eklenti bulunamadı.")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        if meta.get("is_single_file"):
+            mp = Path(meta["manifest_path"])
+            zf.writestr(f"{pid}/plugin.json", mp.read_bytes())
+        else:
+            pdir = Path(meta["plugin_dir"]).resolve()
+            for fp in sorted(pdir.rglob("*"), key=lambda x: x.relative_to(pdir).as_posix().lower()):
+                if not fp.is_file() or "__pycache__" in fp.parts or fp.suffix.lower() == ".pyc":
+                    continue
+                if not _is_within_dir(fp, pdir):
+                    continue
+                rel = fp.relative_to(pdir).as_posix()
+                zf.write(fp, arcname=f"{pid}/{rel}")
+    return f"{pid}.zip", buf.getvalue()
 
 
 def serve_plugin_asset(plugin_id: str, rel_path: str) -> tuple[bytes, str]:

@@ -1,0 +1,223 @@
+            <div class="settings-pane" id="settings-pane-sync" data-settings-pane="sync">
+              <div class="settings-pane-head">
+                <div>
+                  <h2><i>sync</i> Senkronizasyon Merkezi</h2>
+                  <p class="panel-sub">MyAnimeList (Anime &amp; Manga) ve HowLongToBeat (Oyunlar) hesaplarını tek çatı altında yönet</p>
+                </div>
+              </div>
+
+              <div class="sync-subtabs" id="syncSubTabs" role="tablist">
+                <button type="button" class="sync-subtab-btn active" data-sync-subtab="mal" role="tab">
+                  <span class="sync-subtab-left">
+                    <i>auto_awesome</i>
+                    <span>
+                      <strong>MyAnimeList</strong>
+                      <small>Anime &amp; Manga · API v2 &amp; XML</small>
+                    </span>
+                  </span>
+                  <span class="mal-meta-pill" id="malStatusBadge">Hazır</span>
+                </button>
+                <button type="button" class="sync-subtab-btn" data-sync-subtab="hltb" role="tab">
+                  <span class="sync-subtab-left">
+                    <i>timer</i>
+                    <span>
+                      <strong>HowLongToBeat</strong>
+                      <small>Oyunlar · Profil, Süreler &amp; CSV</small>
+                    </span>
+                  </span>
+                  <span class="sync-subtab-right">
+                    <span class="snav-badge snav-badge-ok" id="navBadgeHltb" style="display:none">0</span>
+                    <span class="mal-meta-pill" id="hltbStatusBadge">Hazır</span>
+                  </span>
+                </button>
+              </div>
+
+              <!-- SUB-PANE 1A: MYANIMELIST -->
+              <div class="sync-subpane active" id="settings-pane-mal" data-sync-subpane="mal">
+              <div class="panel mal-sync-panel">
+                <!-- Official MAL API v2 & Mihon-Style 1-Click OAuth2 Card -->
+                <div class="mal-api-box">
+                  <div class="mal-api-head">
+                    <h3><i>link</i> Resmi MyAnimeList Bağlantısı <small style="color:var(--text-dim);font-weight:500">(Mihon Tarzı · API v2)</small></h3>
+                    <span class="mal-api-mode-tag" id="malApiModeTag">Hazır</span>
+                  </div>
+                  <p class="panel-sub" style="margin-bottom:10px">Tek tıkla hesabını bağla; <strong>yalnızca Anime ve Manga</strong> kayıtlarını anında eşitle (Bölüm Isı Haritası yerel kalır, anahtarlar yedeklerde gizlenir).</p>
+
+                  <!-- Primary Mihon-style 1-Click Action Bar -->
+                  <div class="mal-mihon-bar" id="malMihonHeroRow">
+                    <div class="mal-mihon-primary">
+                      <span class="mal-connected-chip" id="malConnectedAccountChip" style="display:none"></span>
+                      <button type="button" class="btn-primary btn-sm" id="btnMalOauthConnect" title="Normal tarayıcında doğrudan MyAnimeList izin (Allow) ekranını açıp tek tıkla bağlan"><i>link</i> MyAnimeList ile Bağlan</button>
+                      <button type="button" class="btn-ghost btn-sm" id="btnMalOpenLogin" title="Tarayıcıda MAL oturumun kapalıysa önce buradan giriş yap (reCAPTCHA şifre döngüsünü önler)">① Önce MAL'da Oturum Aç</button>
+                      <button type="button" class="btn-primary btn-sm" id="btnMalSyncAll" style="display:none" title="Yerelde değişen Anime/Manga kayıtlarını gönder ve güncel MAL listeni tek tıkla çek"><i>sync</i> MAL ile Eşitle</button>
+                      <button type="button" class="btn-secondary btn-sm" id="btnMalPushAll" style="display:none" title="Tüm bağlı Anime ve Manga kayıtlarını MyAnimeList'e gönder">⬆️ Tümünü MAL'a Gönder</button>
+                    </div>
+                    <div class="mal-mihon-secondary">
+                      <button type="button" class="btn-danger-outline btn-xs" id="btnMalOauthDisconnect" style="display:none">Bağlantıyı Kes</button>
+                    </div>
+                  </div>
+
+                  <!-- Setup Hint (only visible while neither built-in nor custom Client ID is set) -->
+                  <div class="mal-setup-hint" id="malSetupHintBox" style="display:none">
+                    <div class="mal-setup-hint-text">
+                      <strong><i>lightbulb</i> Tek Seferlik Client ID Kurulumu:</strong> Ortak tek-tık bağlantı için
+                      <a href="#" id="linkOpenMalApiConsoleHint">MAL API Konsolunda</a>
+                      <code>App Type: other</code> ve <code>App Redirect URL: http://127.0.0.1:47829/callback</code> ile uygulama oluşturup
+                      Client ID'yi <code>backend/config.py</code> (<code>MAL_DEFAULT_PUBLIC_CLIENT_ID</code>) satırına veya aşağıdaki
+                      <strong>Gelişmiş API Ayarları</strong> kutusuna yapıştır (Client Secret gerekmez!).
+                    </div>
+                    <button type="button" class="btn-ghost btn-xs" id="btnCopyMalFixedRedirectHint" title="Sabit Redirect URL'yi kopyala"><i>content_copy</i> Redirect URL Kopyala</button>
+                  </div>
+
+                  <!-- Sync Behavior Toggles -->
+                  <div class="mal-api-opts">
+                    <label class="w-inline-check" id="malTwoWayLabel" title="OAuth2 bağlıyken Anime/Manga kartında durum, bölüm veya puan değişince anında MAL'a gönderir"><input type="checkbox" id="malApiTwoWay" disabled /> <span><i>bolt</i> Anime &amp; Manga düzenlemelerini anında MAL'a gönder <small style="color:var(--text-dim)">(OAuth2)</small></span></label>
+                    <label class="w-inline-check"><input type="checkbox" id="malApiIncSynopsis" checked /> <span><i>menu_book</i> Hikaye özetlerini çek</span></label>
+                    <label class="w-inline-check"><input type="checkbox" id="malApiAutoStart" /> <span><i>sync</i> Açılışta otomatik eşitle</span></label>
+                  </div>
+
+                  <!-- Collapsible Advanced Settings & Diagnostics -->
+                  <details class="mal-advanced-details" id="malAdvancedDetails">
+                    <summary class="mal-advanced-summary"><i>settings</i> Gelişmiş API Ayarları &amp; Teşhis (Özel Client ID / Redirect URI)</summary>
+                    <div class="mal-advanced-body">
+                      <div class="mal-api-inputs">
+                        <input type="password" id="malApiClientId" class="text-input text-sm grow" placeholder="Özel MAL Client ID (Opsiyonel — boşsa ortak uygulama kullanılır)..." autocomplete="off" />
+                        <input type="password" id="malApiClientSecret" class="text-input text-sm grow" placeholder="Client Secret (Opsiyonel — 'Other' app ise boş bırak)..." autocomplete="off" />
+                        <button type="button" class="btn-primary btn-sm" id="btnSaveMalApi"><i>save</i> Kaydet</button>
+                        <button type="button" class="btn-secondary btn-sm" id="btnTestMalApi" title="Client ID ve OAuth2 bağlantısını MAL sunucusunda test et"><i>science</i> Test Et</button>
+                        <button type="button" class="btn-ghost btn-sm" id="btnClearMalSecret" title="Yalnızca Client Secret değerini sil ('Other' MAL uygulaması için)" style="display:none"><i>lock_open</i> Secret Sil</button>
+                        <button type="button" class="btn-ghost btn-sm" id="btnClearMalApi" title="Kayıtlı özel MAL API anahtarlarını ve oturumu temizle" style="display:none"><i>delete</i> Temizle</button>
+                        <button type="button" class="btn-ghost btn-sm" id="btnOpenMalApiConsole">MAL API Konsolu ↗</button>
+                      </div>
+                      <div class="mal-oauth-bar">
+                        <div class="mal-oauth-redirect">
+                          <span>Sabit Redirect URI:</span>
+                          <input type="text" id="malRedirectUriInput" class="text-input text-sm" style="min-width:260px;max-width:400px;font-family:monospace;font-size:11px" value="http://127.0.0.1:47829/callback" title="MAL API Konsolundaki 'App Redirect URL' ile birebir aynı olmalıdır" />
+                          <button type="button" class="btn-ghost btn-xs" id="btnCopyMalRedirect" title="Redirect URI kopyala"><i>content_copy</i></button>
+                          <button type="button" class="btn-secondary btn-xs" id="btnResetMalRedirect" style="display:none" title="Varsayılan sabit OAuth portuna (127.0.0.1:47829/callback) sıfırla"><i>sync</i> Sabit Porta Sıfırla</button>
+                        </div>
+                        <div class="mal-oauth-actions">
+                          <button type="button" class="btn-secondary btn-xs" id="btnMalDiagnose" title="reCAPTCHA erişimi, Cloudflare, sabit OAuth portu ve son denemeyi teşhis et"><i>monitor_heart</i> Giriş &amp; reCAPTCHA Teşhisi</button>
+                        </div>
+                      </div>
+                    </div>
+                  </details>
+                  <div id="malDiagPanel" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.78);border:1px solid rgba(148,163,184,0.2);font-size:12.5px;line-height:1.5"></div>
+                </div>
+
+                <div class="mal-sync-grid">
+                  <!-- Method 1: API v2 or Public Username -->
+                  <div class="mal-card">
+                    <h3><i>person</i> Kullanıcı Adıyla Çek <small id="malPullEngineHint" style="color:var(--text-dim);font-weight:500">(API v2 / Public)</small></h3>
+                    <p class="panel-sub">Kullanıcı adını yazıp tüm Anime/Manga listeni tek tıkla içeri aktar.</p>
+                    <form id="malUsernameForm" class="mal-form">
+                      <input type="text" id="malUsernameInput" class="text-input" placeholder="MAL Kullanıcı Adı (OAuth2 bağlıysa boş bırakabilirsin)" autocomplete="off" />
+                      <div class="mal-checks">
+                        <label class="w-inline-check"><input type="checkbox" id="malIncAnime" checked /> <span><i>auto_awesome</i> Anime</span></label>
+                        <label class="w-inline-check"><input type="checkbox" id="malIncManga" checked /> <span><i>comic_bubble</i> Manga</span></label>
+                        <select id="malSyncMode" class="select-input text-sm" title="Tekrar aktarım davranışı">
+                          <option value="smart">Akıllı Eşitle (Güncelle + Ekle)</option>
+                          <option value="add_only">Sadece Yenileri Ekle</option>
+                        </select>
+                      </div>
+                      <button type="submit" class="btn-primary btn-sm" id="btnMalSyncUser"><i>sync</i> MAL'dan Senkronize Et</button>
+                    </form>
+                  </div>
+
+                  <!-- Method 2: Official XML / .xml.gz Import & OAuth-Free XML Export -->
+                  <div class="mal-card">
+                    <h3><i>description</i> MAL XML İçe / Dışa Aktarım</h3>
+                    <p class="panel-sub"><code>.xml</code> / <code>.xml.gz</code> yükle veya OAuth'suz yedek olarak resmi MAL import XML'i indir.</p>
+                    <div class="mal-xml-actions">
+                      <label class="btn-secondary btn-sm file-btn" id="lblMalXmlUpload">
+                        <i>folder_open</i> .xml / .xml.gz Yükle
+                        <input type="file" id="inputMalXml" accept=".xml,.gz,.xml.gz" hidden />
+                      </label>
+                      <button type="button" class="btn-ghost btn-sm" id="btnOpenMalExportPage">MAL Export ↗</button>
+                    </div>
+                    <div class="mal-xml-actions" style="margin-top:6px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.14)">
+                      <button type="button" class="btn-secondary btn-xs" id="btnMalExportXmlAnime" title="MAL bağlı animelerini resmi MAL import XML olarak indir">⬇️ Anime XML İndir</button>
+                      <button type="button" class="btn-secondary btn-xs" id="btnMalExportXmlManga" title="MAL bağlı mangalarını resmi MAL import XML olarak indir">⬇️ Manga XML İndir</button>
+                      <button type="button" class="btn-ghost btn-xs" id="btnOpenMalImportPage" title="İndirdiğin XML dosyasını MyAnimeList'e yükle">MAL Import ↗</button>
+                    </div>
+                    <div class="mal-cover-fill-bar" id="malCoverFillBar" style="display:none">
+                      <span id="malMissingCoverText">0 MAL kaydında kapak eksik</span>
+                      <button type="button" class="btn-secondary btn-xs" id="btnMalFillCovers"><i>image</i> Eksik Kapakları Çek</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="mal-result-banner" id="malResultBanner" style="display:none"></div>
+              </div>
+              </div>
+
+              <!-- SUB-PANE 1B: HOWLONGTOBEAT (GAMES SYNC, CSV/JSON & BENCHMARKS) -->
+              <div class="sync-subpane" id="settings-pane-hltb" data-sync-subpane="hltb">
+              <div class="settings-stack">
+                <div class="settings-grid-2">
+                  <!-- Channel A: Public Username Pull & Bulk Benchmarks -->
+                  <div class="panel settings-card">
+                    <h3><i>stadia_controller</i> 1. Kullanıcı Adı ile Hızlı Çekim</h3>
+                    <p class="panel-sub" style="margin-bottom:10px">Herkese açık HLTB profilinden <em>Playing, Completed, Backlog, Replays, Retired</em> oyunlarını şifresiz çek.</p>
+
+                    <div class="form-group">
+                      <label for="hltbUsername">HLTB Kullanıcı Adı (veya Profil Linki)</label>
+                      <input type="text" id="hltbUsername" class="text-input text-sm" placeholder="Örn: OyuncuAdi veya https://howlongtobeat.com/user/..." maxlength="120" />
+                    </div>
+
+                    <div class="form-group" style="margin-top:8px">
+                      <label for="hltbConflictMode">Mevcut Oyunlarla Çakışma Kuralı</label>
+                      <select id="hltbConflictMode" class="select-input text-sm">
+                        <option value="fill_missing">Eksikleri Tamamla (Önerilen — yerel puan &amp; notu koru)</option>
+                        <option value="update_from_hltb">HLTB'den Güncelle (durum, saat &amp; puanı HLTB'den al)</option>
+                      </select>
+                    </div>
+
+                    <div style="margin-top:8px">
+                      <label class="w-inline-check">
+                        <input type="checkbox" id="hltbAutoStart" />
+                        <span><i>sync</i> Açılışta HLTB profilini otomatik kontrol et</span>
+                      </label>
+                    </div>
+
+                    <div class="settings-actions" style="margin-top:12px">
+                      <button type="button" class="btn-primary btn-sm" id="btnHltbPullUsername"><i>sync</i> HLTB'den Çek</button>
+                      <button type="button" class="btn-secondary btn-sm" id="btnSaveHltbSettings"><i>save</i> Kaydet</button>
+                    </div>
+
+                    <div class="settings-status-strip" id="hltbStatsStrip" style="margin-top:10px">Oyun istatistikleri yükleniyor...</div>
+                    <div class="settings-actions" style="margin-top:8px">
+                      <button type="button" class="btn-secondary btn-xs" id="btnHltbFillBenchmarks">⏱️ Eksik Oyun Sürelerini Doldur</button>
+                    </div>
+                  </div>
+
+                  <!-- Channel B & C: Unbreakable CSV / JSON Import + HLTB CSV Export -->
+                  <div class="panel settings-card">
+                    <h3><i>description</i> 2. Kırılmaz CSV / JSON Aktarım (Çevrimdışı)</h3>
+                    <p class="panel-sub" style="margin-bottom:10px">Profilin gizliyse veya Cloudflare engel koyarsa HLTB <strong>User Options → Export</strong> <code>.csv</code> ya da <code>.json</code> dosyasını %100 garantili aktar.</p>
+
+                    <div class="settings-actions" style="margin-top:0">
+                      <label class="btn-primary btn-sm file-btn">
+                        <i>folder_open</i> .csv / .json Dosyası Yükle
+                        <input type="file" id="inputHltbFile" accept=".csv,.json,.txt" hidden />
+                      </label>
+                      <button type="button" class="btn-secondary btn-sm" id="btnHltbExportCsv">⬇️ Oyunları HLTB CSV İndir</button>
+                      <button type="button" class="btn-ghost btn-xs" id="btnOpenHltbExportPage">HLTB Profil / Export ↗</button>
+                    </div>
+
+                    <div class="form-group" style="margin-top:12px">
+                      <label for="hltbJsonPaste">Veya Tarayıcıdan HLTB JSON Yapıştır (Özel Profil Yedeği)</label>
+                      <textarea id="hltbJsonPaste" class="textarea-input text-sm" rows="3" placeholder='{"data":{"gamesList":[...]}} veya [...] formatında JSON yapıştır...'></textarea>
+                    </div>
+                    <div class="settings-actions" style="margin-top:8px">
+                      <button type="button" class="btn-secondary btn-xs" id="btnHltbImportJson"><i>download</i> Yapıştırılan JSON'u Aktar</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="mal-result-banner" id="hltbSyncResult" style="display:none"></div>
+              </div>
+              </div>
+            </div>
+
+            <!-- PANE 1.5: PLUGINS (JSON COSMETIC + PYTHON FEATURES) -->

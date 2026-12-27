@@ -44,6 +44,7 @@ def start_android_server(
         db.init_db()
         app_logger.init_logging()
         plugins_svc.load_enabled_plugins()
+        plugins_svc.emit_hook("app_started", {"version": config.APP_VERSION, "android": True, "mode": "android"})
 
         port_to_bind = int(preferred_port) if preferred_port and preferred_port > 0 else 0
         try:

@@ -1,0 +1,39 @@
+      <section class="view active" id="view-dashboard">
+        <div class="kpi-grid" id="dashboardKpis"></div>
+
+        <div class="dashboard-columns">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="text-center"><i class="nav-icon">bolt</i> Şu An Devam Edenler</h2>
+                <p class="panel-sub">İlerlemeni tek tıkla güncelle veya bitirdiğini işaretle</p>
+              </div>
+              <button class="btn-ghost btn-sm" id="btnDashAddActive">+ Ekle</button>
+            </div>
+            <div class="active-list" id="dashboardActiveList"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="text-center"><i class="nav-icon">history</i> Son Bitirilenler</h2>
+                <p class="panel-sub">Yakın zamanda tamamladığın yapımlar</p>
+              </div>
+              <button class="btn-ghost btn-sm" id="btnDashSeeAll">Tümünü Gör →</button>
+            </div>
+            <div class="recent-list" id="dashboardRecentList"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="text-center"><i class="nav-icon">category</i> Kategori Özeti</h2>
+              <p class="panel-sub">Her kategorideki toplam, bitirilen ve devam eden kayıtların</p>
+            </div>
+          </div>
+          <div class="cat-overview-grid" id="dashboardCatGrid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: LIBRARY -->

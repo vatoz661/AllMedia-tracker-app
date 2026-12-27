@@ -1040,9 +1040,10 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
 
     def test_17_html_js_dom_contract_es_imports_and_bat_crlf(self) -> None:
         import re
+        from backend import template_engine
 
-        # 1. Verify every #id queried in static/js/*.js exists in index.html (or is dynamically generated)
-        index_html = (config.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        # 1. Verify every #id queried in static/js/*.js exists in rendered index.html (or is dynamically generated)
+        index_html = template_engine.render_page("index.html")
         index_ids = set(re.findall(r'\bid="([^"]+)"', index_html))
         js_files = sorted((config.STATIC_DIR / "js").glob("*.js"))
         dyn_ids: set[str] = set()
@@ -3971,6 +3972,362 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
                 hltb_svc._DISCOVERY_CACHE.update({"endpoint": "", "token": "", "hp_key": "", "hp_val": "", "fetched_at": 0.0})
             srv.shutdown()
             srv.server_close()
+
+    def test_38_template_engine_ui_kit_and_icons(self) -> None:
+        import re
+        from backend import template_engine
+
+        # 1. Template engine assembles modular static/templates/* cleanly with 0 unexpanded directives
+        template_engine.clear_cache()
+        rendered = template_engine.render_page("index.html")
+        self.assertNotIn("{%", rendered)
+        self.assertIn('id="sidebar"', rendered)
+        self.assertIn('id="view-library"', rendered)
+        self.assertIn('id="gifModal"', rendered)
+        self.assertIn('id="updateModal"', rendered)
+        self.assertIn('id="settings-pane-sync"', rendered)
+        self.assertIn('class="settings-shell"', rendered)
+        self.assertIn('class="settings-stage"', rendered)
+        # Ensure index.html itself stays a lightweight modular shell (< 120 lines)
+        raw_shell = (config.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertLess(len(raw_shell.splitlines()), 120)
+
+        # 2. HTTP GET / serves assembled HTML + CSRF token, and local offline Material Symbols font is served
+        st_idx, ct_idx, body_idx = self.req("GET", "/")
+        self.assertEqual(st_idx, 200)
+        self.assertIn("text/html", ct_idx)
+        idx_http = body_idx.decode("utf-8")
+        self.assertIn('name="medya-csrf"', idx_http)
+        self.assertNotIn("{%", idx_http)
+        self.assertNotIn("fonts.googleapis.com/css2?family=Material+Symbols+Outlined", idx_http)
+
+        font_path = config.STATIC_DIR / "fonts" / "MaterialSymbolsOutlined.woff2"
+        self.assertTrue(font_path.is_file() and font_path.stat().st_size > 100_000)
+        st_f, ct_f, body_f = self.req("GET", "/fonts/MaterialSymbolsOutlined.woff2")
+        self.assertEqual(st_f, 200)
+        self.assertIn("font/woff2", ct_f)
+        self.assertGreater(len(body_f), 100_000)
+
+        # 3. Template engine security: blocks path traversal & circular includes
+        tmp_dir = Path(tempfile.mkdtemp(prefix="medya_tpl_sec_"))
+        try:
+            bad_trav = tmp_dir / "trav.html"
+            bad_trav.write_text('{% include "../secret.html" %}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                template_engine.render_html_file(bad_trav, templates_root=tmp_dir)
+
+            cyc_a = tmp_dir / "a.html"
+            cyc_b = tmp_dir / "b.html"
+            cyc_a.write_text('{% include "b.html" %}', encoding="utf-8")
+            cyc_b.write_text('{% include "a.html" %}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                template_engine.render_html_file(cyc_a, templates_root=tmp_dir)
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+        # 4. Icon standard (<i>icon</i>) & emoji reduction check across HTML & JS
+        self.assertIsNone(re.search(r'<span[^>]*\bclass="[^"]*\b(?:i|nav-icon|snav-icon|search-icon)\b', rendered))
+        self.assertIsNone(re.search(r'<option[^>]*>[^<]*<i\b', rendered))
+        emoji_pat = re.compile(r"[\U0001F300-\U0001FAFF\U0001F1E6-\U0001F1FF]")
+        self.assertIsNone(emoji_pat.search(rendered), "Rendered index.html should not contain raw UI emojis")
+        widget_html = (config.STATIC_DIR / "widget.html").read_text(encoding="utf-8")
+        self.assertIsNone(emoji_pat.search(widget_html), "widget.html should not contain raw UI emojis")
+
+        # 5. Zero-dependency JS UI kit & icon registry exist with core exports + i18n protects <i> tags
+        icons_js = (config.STATIC_DIR / "js" / "icons.js").read_text(encoding="utf-8")
+        ui_js = (config.STATIC_DIR / "js" / "ui.js").read_text(encoding="utf-8")
+        i18n_js = (config.STATIC_DIR / "js" / "i18n.js").read_text(encoding="utf-8")
+        self.assertIn("export function icon(", icons_js)
+        self.assertIn("export function iconHtml(", icons_js)
+        self.assertIn("export function html(", ui_js)
+        self.assertIn("export function EmptyState(", ui_js)
+        self.assertIn('"i",', i18n_js)
+
+    def test_39_responsive_table_and_layout_contract(self) -> None:
+        from backend import template_engine
+
+        # 1. Library table CSS uses fixed layout, container queries, nowrap cells, and mobile card fallback
+        lib_css = (config.STATIC_DIR / "css" / "library.css").read_text(encoding="utf-8")
+        self.assertIn("container-name: library-table;", lib_css)
+        self.assertIn("table-layout: fixed;", lib_css)
+        self.assertIn("@container library-table (max-width: 1100px)", lib_css)
+        self.assertIn("@container library-table (max-width: 879px)", lib_css)
+        self.assertIn("@container library-table (max-width: 639px)", lib_css)
+        self.assertIn("font-variant-numeric: tabular-nums;", lib_css)
+
+        # 2. Fluid shell, collapsible mini sidebar, container queries & overflow-safe grids
+        base_css = (config.STATIC_DIR / "css" / "base.css").read_text(encoding="utf-8")
+        self.assertIn("container-name: main-area;", base_css)
+        self.assertIn("body.sidebar-mini .sidebar", base_css)
+        self.assertIn('html[data-layout-mode="wide"]', base_css)
+        self.assertIn('html[data-layout-mode="compact"]', base_css)
+        self.assertIn("min(92vh, 92dvh)", base_css)
+        self.assertIn("--fs-scale: 1.14;", base_css)
+        self.assertIn('html[data-density="comfortable"] .media-table td', base_css)
+        lib_js = (config.STATIC_DIR / "js" / "library.js").read_text(encoding="utf-8")
+        self.assertIn('dens === "comfortable"', lib_js)
+
+        arch_css = (config.STATIC_DIR / "css" / "archive.css").read_text(encoding="utf-8")
+        feat_css = (config.STATIC_DIR / "css" / "features.css").read_text(encoding="utf-8")
+        self.assertIn("@container main-area (max-width: 820px)", arch_css)
+        self.assertNotIn("minmax(360px, 1fr)", feat_css)
+        self.assertNotIn("minmax(310px, 1fr)", arch_css)
+
+        rendered = template_engine.render_page("index.html")
+        self.assertIn('id="btnCollapseSidebar"', rendered)
+        self.assertIn('id="prefLayoutModePicker"', rendered)
+        self.assertIn('id="prefAutoMiniSidebar"', rendered)
+
+        # 3. layout_mode & auto_mini_sidebar preferences persist cleanly via API
+        st_put, _, raw_put = self.req("PUT", "/api/settings/preferences", {
+            "preferences": {"layout_mode": "wide", "auto_mini_sidebar": False}
+        })
+        self.assertEqual(st_put, 200)
+        saved = json.loads(raw_put)["preferences"]
+        self.assertEqual(saved["layout_mode"], "wide")
+        self.assertFalse(saved["auto_mini_sidebar"])
+
+        # Invalid layout_mode falls back safely to "auto"
+        st_bad, _, raw_bad = self.req("PUT", "/api/settings/preferences", {
+            "preferences": {"layout_mode": "invalid_xyz", "auto_mini_sidebar": True}
+        })
+        self.assertEqual(st_bad, 200)
+        self.assertEqual(json.loads(raw_bad)["preferences"]["layout_mode"], "auto")
+        self.assertTrue(json.loads(raw_bad)["preferences"]["auto_mini_sidebar"])
+
+    def test_40_theme_icon_pack_and_win95_controls(self) -> None:
+        import re
+
+        # 1. Enable win95-classic and verify icon_pack bundle + SVG asset serving
+        st_on, _, _ = self.req("POST", "/api/plugins/win95-classic/toggle", {"enabled": True})
+        self.assertEqual(st_on, 200)
+        try:
+            st_b, _, raw_b = self.req("GET", "/api/plugins/bundle")
+            self.assertEqual(st_b, 200)
+            bundle = json.loads(raw_b)
+            ip = bundle.get("icon_pack") or {}
+            self.assertTrue(ip.get("pixelated"))
+            icons = ip.get("icons") or {}
+            self.assertGreaterEqual(len(icons), 40)
+            for req_key in ("home", "stadia_controller", "star", "save", "settings", "close"):
+                self.assertIn(req_key, icons)
+
+            st_svg, ct_svg, svg_bytes = self.req("GET", icons["star"])
+            self.assertEqual(st_svg, 200)
+            self.assertIn("image/svg+xml", ct_svg)
+            self.assertIn('shape-rendering="crispEdges"', svg_bytes.decode("utf-8"))
+        finally:
+            self.req("POST", "/api/plugins/win95-classic/toggle", {"enabled": False})
+
+        # 2. Disabling win95-classic cleanly empties icon_pack
+        st_b2, _, raw_b2 = self.req("GET", "/api/plugins/bundle")
+        self.assertEqual(st_b2, 200)
+        self.assertEqual((json.loads(raw_b2).get("icon_pack") or {}).get("icons"), {})
+
+        # 3. Win95 CSS removes fake decorative [_][□][×] and includes authentic 3D controls
+        win95_dir = config.PLUGINS_BUILTIN_DIR / "win95-classic"
+        win95_css = (win95_dir / "style.css").read_text(encoding="utf-8")
+        self.assertNotIn('content: "_  □  ×"', win95_css)
+        self.assertIn("::-webkit-scrollbar-button:single-button", win95_css)
+        self.assertIn('input[type="range"]', win95_css)
+        self.assertIn(".pl-switch", win95_css)
+        self.assertIn(".panel-min-btn", win95_css)
+        self.assertIn(".pl-sec-popover", win95_css)
+        self.assertIn("#ffffe1", win95_css)
+        self.assertIn("@supports not selector(::-webkit-scrollbar)", win95_css)
+        self.assertIn(".tier-items-zone", win95_css)
+        self.assertIn("*::before", win95_css)
+
+        icons_js = (config.STATIC_DIR / "js" / "icons.js").read_text(encoding="utf-8")
+        self.assertIn("data-ic=", icons_js)
+
+        win95_json = (win95_dir / "plugin.json").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"[\U0001F300-\U0001FAFF]", win95_json))
+
+    def test_41_plugin_system_v2_sdk_hooks_zip_and_icons(self) -> None:
+        import io
+        import zipfile
+        from backend.services import plugins as plugins_svc
+
+        # 1. API version 2 metadata & long Material icon name (no 8-char truncation!)
+        st_list, _, raw_list = self.req("GET", "/api/plugins")
+        self.assertEqual(st_list, 200)
+        list_data = json.loads(raw_list)
+        self.assertEqual(list_data.get("api_version"), 2)
+        plist = {p["id"]: p for p in list_data["plugins"]}
+        self.assertEqual(plist["activity-journal"]["icon"], "history_edu")
+        self.assertTrue(plist["win95-classic"]["has_assets"])
+        self.assertTrue(plist["win95-classic"]["is_folder"])
+
+        # 2. Export folder-based theme (win95-classic) as complete installable .zip with all 45 SVGs
+        st_zip, ct_zip, zip_bytes = self.req("GET", "/api/plugins/win95-classic/export-zip")
+        self.assertEqual(st_zip, 200)
+        self.assertIn("application/zip", ct_zip)
+        with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+            names = zf.namelist()
+            self.assertIn("win95-classic/plugin.json", names)
+            self.assertIn("win95-classic/style.css", names)
+            svg_names = [n for n in names if n.startswith("win95-classic/assets/icons/") and n.endswith(".svg")]
+            self.assertEqual(len(svg_names), 45)
+
+        # 3. Theme Builder cosmetic save preserves long Material icon (strips <i> wrapper if passed) & color_scheme
+        st_cr, _, raw_cr = self.req(
+            "POST",
+            "/api/plugins/create-cosmetic",
+            {
+                "enable_after": True,
+                "manifest": {
+                    "id": "v2-light-test",
+                    "name": "V2 Light Test",
+                    "icon": "<i>sports_esports</i>",
+                    "theme": {
+                        "color_scheme": "light",
+                        "variables": {"--bg-base": "#f8fafc", "--text-main": "#0f172a", "--radius-md": "0px"},
+                    },
+                },
+            },
+        )
+        self.assertEqual(st_cr, 201)
+        cr_data = json.loads(raw_cr)
+        self.assertEqual(cr_data["manifest"]["icon"], "sports_esports")
+        self.assertEqual(cr_data["bundle"]["theme"]["color_scheme"], "light")
+        self.assertEqual(cr_data["bundle"]["api_version"], 2)
+        self.req("DELETE", "/api/plugins/v2-light-test")
+
+        # 4. Install & run a Python SDK v2 test plugin exercising new CRUD methods & v2 hooks
+        py_plugin_zip = io.BytesIO()
+        with zipfile.ZipFile(py_plugin_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(
+                "v2-sdk-probe/plugin.json",
+                json.dumps(
+                    {
+                        "id": "v2-sdk-probe",
+                        "name": "SDK v2 Probe",
+                        "version": "1.0.0",
+                        "min_app_version": "2.5.0",
+                        "icon": "science",
+                        "type": "python",
+                        "entry": "main.py",
+                    }
+                ),
+            )
+            zf.writestr(
+                "v2-sdk-probe/main.py",
+                """
+EVENTS = []
+
+def _before_save(payload, is_create, ctx):
+    if is_create and "v2-auto-tag-trigger" in str(payload.get("title", "")):
+        tags = str(payload.get("tags") or "").strip()
+        payload["tags"] = (tags + ", v2hooked").lstrip(", ")
+    return payload
+
+def on_load(ctx):
+    ctx.register_hook("entry_before_save", _before_save)
+    ctx.register_hook("episode_updated", lambda eid, info, c: EVENTS.append(("ep", eid, info.get("action"))))
+    ctx.register_hook("drama_updated", lambda act, data, c: EVENTS.append(("drama", act)))
+    ctx.register_hook("calendar_updated", lambda act, data, c: EVENTS.append(("cal", act)))
+    ctx.register_hook("sync_completed", lambda src, stats, c: EVENTS.append(("sync", src)))
+
+    def _probe_crud(qs, body, c):
+        created = c.create_entry({"title": "SDK Created Game", "category": "game", "status": "planned"})
+        fetched = c.get_entry(created["id"])
+        updated = c.update_entry(created["id"], {"rating": 9.0, "status": "completed"})
+        cal_ev = c.add_calendar_event({"title": "SDK Release", "category": "game", "event_date": "2027-03-15"})
+        return {
+            "ok": True,
+            "api_version": c.api_version,
+            "settings_lang": c.get_app_settings().get("language"),
+            "created_id": created["id"],
+            "fetched_title": fetched["title"],
+            "updated_rating": updated["rating"],
+            "cal_count": len(c.list_calendar_events(2027)),
+            "cal_id": cal_ev["id"],
+            "dramas_type": type(c.list_dramas()).__name__,
+            "events": list(EVENTS),
+        }
+
+    ctx.register_route("POST", "/probe", _probe_crud)
+    ctx.register_route("GET", "/events", lambda qs, body, c: {"ok": True, "events": list(EVENTS)})
+""",
+            )
+        b64_zip = base64.b64encode(py_plugin_zip.getvalue()).decode("ascii")
+        st_in, _, _ = self.req("POST", "/api/plugins/install", {"filename": "v2-sdk-probe.zip", "content_base64": b64_zip})
+        self.assertEqual(st_in, 201)
+        try:
+            st_en, _, _ = self.req("POST", "/api/plugins/v2-sdk-probe/toggle", {"enabled": True, "trust": True})
+            self.assertEqual(st_en, 200)
+
+            # entry_before_save enriches tags automatically
+            st_e, _, raw_e = self.req(
+                "POST",
+                "/api/entries",
+                {"title": "v2-auto-tag-trigger Anime", "category": "anime", "status": "in_progress"},
+            )
+            self.assertEqual(st_e, 201)
+            ent = json.loads(raw_e)["entry"]
+            self.assertIn("v2hooked", ent["tags"])
+            ent_id = ent["id"]
+
+            # Trigger episode_updated, drama_updated, calendar_updated, and HLTB sync_completed hooks
+            self.assertEqual(self.req("PUT", f"/api/entries/{ent_id}/episodes/upsert", {"season": 1, "episode_number": 1, "watched": True})[0], 200)
+            st_dr, _, raw_dr = self.req("POST", "/api/dramas", {"title": "V2 Hook Drama", "category": "youtube"})
+            self.assertEqual(st_dr, 201)
+            dr_id = json.loads(raw_dr)["drama"]["id"]
+            st_ce, _, raw_ce = self.req("POST", "/api/calendar/events", {"title": "V2 Hook Event", "category": "game", "event_date": "2027-04-01"})
+            self.assertEqual(st_ce, 201)
+            ce_id = json.loads(raw_ce)["event"]["id"]
+            self.assertEqual(self.req("POST", "/api/sync/hltb/import-csv", {"csv_text": "Title,Platform,Status,Main Story\nHades,PC,Completed,22\n"})[0], 200)
+
+            # Exercise PluginContext v2 CRUD methods
+            st_pr, _, raw_pr = self.req("POST", "/api/plugins/v2-sdk-probe/custom/probe", {})
+            self.assertEqual(st_pr, 200)
+            pr = json.loads(raw_pr)
+            self.assertEqual(pr["api_version"], 2)
+            self.assertEqual(pr["fetched_title"], "SDK Created Game")
+            self.assertEqual(pr["updated_rating"], 9.0)
+            self.assertGreaterEqual(pr["cal_count"], 1)
+            self.assertEqual(pr["dramas_type"], "list")
+            ev_kinds = {e[0] for e in pr["events"]}
+            self.assertTrue({"ep", "drama", "cal", "sync"}.issubset(ev_kinds))
+            self.assertIn(["sync", "hltb_csv"], pr["events"])
+
+            # Cleanup test records
+            self.req("DELETE", f"/api/entries/{ent_id}")
+            self.req("DELETE", f"/api/entries/{pr['created_id']}")
+            self.req("DELETE", f"/api/dramas/{dr_id}")
+            self.req("DELETE", f"/api/calendar/events/{ce_id}")
+            self.req("DELETE", f"/api/calendar/events/{pr['cal_id']}")
+        finally:
+            self.req("DELETE", "/api/plugins/v2-sdk-probe")
+            # Remove test HLTB imported Hades if created
+            _, _, all_e = self.req("GET", "/api/entries")
+            for item in json.loads(all_e).get("entries", []):
+                if item.get("title") == "Hades":
+                    self.req("DELETE", f"/api/entries/{item['id']}")
+
+        # 5. Frontend SDK v2, Theme Builder v2 & activity-journal v2 contract checks
+        pl_js = (config.STATIC_DIR / "js" / "plugins.js").read_text(encoding="utf-8")
+        self.assertIn("apiVersion: 2", pl_js)
+        self.assertIn("registerNavPage:", pl_js)
+        self.assertIn("registerEntryAction:", pl_js)
+        self.assertIn("btn.innerHTML = `${iconHtml(icon", pl_js)
+        self.assertIn("export-zip", pl_js)
+
+        pl_modal = (config.STATIC_DIR / "templates" / "modals" / "plugins.html").read_text(encoding="utf-8")
+        self.assertIn('id="tbRadius" class="range-input" min="0"', pl_modal)
+        self.assertIn('id="tbColorScheme"', pl_modal)
+        self.assertIn('id="tbIcon"', pl_modal)
+
+        aj_py = (config.PLUGINS_BUILTIN_DIR / "activity-journal" / "main.py").read_text(encoding="utf-8")
+        self.assertIn("var(--bg-elevated)", aj_py)
+        self.assertNotIn("rgba(15,23,42,0.7)", aj_py)
+
+        guide = (config.PLUGINS_BUILTIN_DIR / "PLUGIN_GUIDE.md").read_text(encoding="utf-8")
+        self.assertIn("icon_pack", guide)
+        self.assertIn("registerNavPage", guide)
+        self.assertIn("entry_before_save", guide)
+        self.assertIn("@supports not selector(::-webkit-scrollbar)", guide)
 
 
 if __name__ == "__main__":

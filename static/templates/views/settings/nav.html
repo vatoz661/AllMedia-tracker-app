@@ -1,0 +1,71 @@
+          <aside class="settings-nav" id="settingsNav" aria-label="Ayar Kategorileri">
+            <div class="settings-nav-label">Kategoriler</div>
+            <button type="button" class="settings-nav-btn active" data-settings-tab="general">
+              <i class="snav-icon">dashboard</i>
+              <span class="snav-text">
+                <strong>Genel &amp; Görünüm</strong>
+                <small>Dil, tema, boyut &amp; kısayollar</small>
+              </span>
+            </button>
+            <button type="button" class="settings-nav-btn" data-settings-tab="sync">
+              <i class="snav-icon">sync</i>
+              <span class="snav-text">
+                <strong>Senkronizasyon</strong>
+                <small>MyAnimeList &amp; HowLongToBeat</small>
+              </span>
+              <span class="snav-dot" id="navDotMal" title="MAL bağlantı durumu"></span>
+            </button>
+            <button type="button" class="settings-nav-btn" data-settings-tab="plugins">
+              <i class="snav-icon">extension</i>
+              <span class="snav-text">
+                <strong>Eklentiler</strong>
+                <small>JSON temalar &amp; Python özellikler</small>
+              </span>
+              <span class="snav-badge snav-badge-ok" id="navBadgePlugins" style="display:none">0</span>
+            </button>
+            <button type="button" class="settings-nav-btn" data-settings-tab="media">
+              <i class="snav-icon">image</i>
+              <span class="snav-text">
+                <strong>Medya &amp; Kapaklar</strong>
+                <small>Kapaklar, tarihler &amp; bölümler</small>
+              </span>
+              <span class="snav-badge" id="navBadgeMedia" style="display:none">0</span>
+            </button>
+            <button type="button" class="settings-nav-btn" data-settings-tab="search">
+              <i class="snav-icon">search_gear</i>
+              <span class="snav-text">
+                <strong>Arama Motorları</strong>
+                <small>Kategoriye özel arama linkleri</small>
+              </span>
+            </button>
+            <button type="button" class="settings-nav-btn" data-settings-tab="app">
+              <i class="snav-icon">web</i>
+              <span class="snav-text">
+                <strong>Tarayıcı &amp; Uygulama</strong>
+                <small>Pencere modu, tarayıcı &amp; widget</small>
+              </span>
+            </button>
+            <button type="button" class="settings-nav-btn" data-settings-tab="device_sync">
+              <i class="snav-icon">devices</i>
+              <span class="snav-text">
+                <strong>Cihaz Eşitleme</strong>
+                <small>PC ↔ Android Wi-Fi senkron</small>
+              </span>
+              <span class="snav-badge snav-badge-ok" id="navBadgeDeviceSync" style="display:none">AÇIK</span>
+            </button>
+            <button type="button" class="settings-nav-btn" data-settings-tab="data">
+              <i class="snav-icon">hard_disk</i>
+              <span class="snav-text">
+                <strong>Yedekleme &amp; Veri</strong>
+                <small>JSON/CSV yedek &amp; geri yükleme</small>
+              </span>
+            </button>
+            <button type="button" class="settings-nav-btn" data-settings-tab="logs">
+              <i class="snav-icon">pending_actions</i>
+              <span class="snav-text">
+                <strong>Sistem Günlüğü</strong>
+                <small>Hata kayıtları &amp; teşhis raporu</small>
+              </span>
+              <span class="snav-badge snav-badge-err" id="navBadgeLogs" style="display:none">0</span>
+            </button>
+          </aside>
