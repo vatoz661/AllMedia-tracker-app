@@ -25,7 +25,8 @@ let activeCloudProvider = "local_folder";
 let gdrivePollTimer = null;
 
 function switchSyncSubTab(subKey) {
-  const next = subKey === "hltb" ? "hltb" : "mal";
+  const valid = new Set(["mal", "anilist", "hltb", "mangadex"]);
+  const next = valid.has(subKey) ? subKey : "mal";
   $$("#syncSubTabs .sync-subtab-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.syncSubtab === next);
   });
@@ -40,7 +41,7 @@ function switchSyncSubTab(subKey) {
 }
 
 function switchSettingsTab(tabKey) {
-  if (tabKey === "mal" || tabKey === "hltb") {
+  if (tabKey === "mal" || tabKey === "anilist" || tabKey === "hltb" || tabKey === "mangadex") {
     switchSyncSubTab(tabKey);
     tabKey = "sync";
   }
@@ -1166,8 +1167,8 @@ async function loadSystemLogs() {
 
     const sizeKb = ((res.file_size_bytes || 0) / 1024).toFixed(1);
     if ($("#logsMetaSummary")) {
-      $("#logsMetaSummary").textContent =
-        `<i>description</i> ${res.log_path || "data/logs/app.log"} (${sizeKb} KB) · Toplam: ${res.total || 0} · Hata: ${res.error_count || 0} · Uyarı: ${res.warning_count || 0}`;
+      $("#logsMetaSummary").innerHTML =
+        `<i data-ic="description">description</i> ${esc(res.log_path || "data/logs/app.log")} (${esc(sizeKb)} KB) · Toplam: ${Number(res.total || 0)} · Hata: ${Number(res.error_count || 0)} · Uyarı: ${Number(res.warning_count || 0)}`;
     }
 
     const viewer = $("#logsViewerList");
@@ -1702,6 +1703,48 @@ export function bindSettingsEvents() {
   });
   $("#inputHltbFile")?.addEventListener("change", handleHltbFileUpload);
   $("#btnHltbImportJson")?.addEventListener("click", handleHltbJsonPasteImport);
+
+  // MangaDex Sync bindings
+  $("#btnMdConnect")?.addEventListener("click", handleMangadexConnect);
+  $("#btnMdDisconnect")?.addEventListener("click", handleMangadexDisconnect);
+  $("#btnMdTest")?.addEventListener("click", handleMangadexTest);
+  $("#btnMdPull")?.addEventListener("click", handleMangadexPull);
+  $("#btnMdPushAll")?.addEventListener("click", handleMangadexPushAll);
+  $("#btnSaveMdSettings")?.addEventListener("click", saveMangadexSyncSettings);
+  $("#btnMdPullList")?.addEventListener("click", handleMangadexPullList);
+  $("#inputMdJsonFile")?.addEventListener("change", handleMangadexFileUpload);
+  $("#btnMdImportJson")?.addEventListener("click", handleMangadexJsonPaste);
+  $("#btnOpenMdApiSettings")?.addEventListener("click", () => {
+    api("/api/open-external", { method: "POST", body: JSON.stringify({ url: "https://mangadex.org/settings" }) }).catch(() => {
+      window.open("https://mangadex.org/settings", "_blank");
+    });
+  });
+
+  // AniList Sync bindings
+  $("#btnAlPull")?.addEventListener("click", handleAnilistPull);
+  $("#btnSaveAlSettings")?.addEventListener("click", saveAnilistSyncSettings);
+  $("#btnAlConnect")?.addEventListener("click", handleAnilistConnect);
+  $("#btnAlDisconnect")?.addEventListener("click", handleAnilistDisconnect);
+  $("#btnAlTest")?.addEventListener("click", handleAnilistTest);
+  $("#btnAlPushAll")?.addEventListener("click", handleAnilistPushAll);
+  $("#inputAlJsonFile")?.addEventListener("change", handleAnilistFileUpload);
+  $("#btnAlImportJson")?.addEventListener("click", handleAnilistJsonPaste);
+  $("#btnAlOpenDev")?.addEventListener("click", () => {
+    api("/api/open-external", { method: "POST", body: JSON.stringify({ url: "https://anilist.co/settings/developer" }) }).catch(() => {
+      window.open("https://anilist.co/settings/developer", "_blank");
+    });
+  });
+  $("#btnAlOpenAuth")?.addEventListener("click", () => {
+    const cid = ($("#alClientId")?.value || "").trim();
+    if (!cid) {
+      toast("Önce AniList Developer sayfasından aldığın Client ID'yi gir.", "error");
+      return;
+    }
+    const authUrl = `https://anilist.co/api/v2/oauth/authorize?client_id=${encodeURIComponent(cid)}&response_type=token`;
+    api("/api/open-external", { method: "POST", body: JSON.stringify({ url: authUrl }) }).catch(() => {
+      window.open(authUrl, "_blank");
+    });
+  });
 
   // Device LAN Sync (PC <-> Android) bindings
   $("#btnDsHostStart")?.addEventListener("click", handleDsHostStart);
@@ -2450,4 +2493,600 @@ async function runHltbAutoSyncIfEnabled() {
   }
 }
 
-export { loadAppPreferences, loadDeviceSyncStatus, loadHltbSyncStatus, runHltbAutoSyncIfEnabled, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget };
+/* -------------------- MangaDex API v5 & MDList Sync -------------------- */
+
+let mdAutoSyncDone = false;
+
+function showMangadexResult(message, ok = true) {
+  const el = $("#mdSyncResult");
+  if (!el) return;
+  el.style.display = "block";
+  el.className = `mal-result-banner ${ok ? "is-ok" : "is-err"}`;
+  el.textContent = message;
+}
+
+function renderMangadexSyncStatus(res) {
+  const cfg = res?.settings || {};
+  const st = res?.stats || {};
+  const connected = Boolean(cfg.connected);
+
+  if ($("#mdModeTag")) {
+    $("#mdModeTag").textContent = connected ? `Bağlı (${cfg.username || "API v5"})` : "Bağlı Değil";
+    $("#mdModeTag").className = `mal-api-mode-tag ${connected ? "is-ok" : ""}`;
+  }
+  if ($("#mdConnectedBar")) {
+    $("#mdConnectedBar").style.display = connected ? "flex" : "none";
+  }
+  if ($("#mdConnectFormWrap")) {
+    $("#mdConnectFormWrap").style.display = connected ? "none" : "block";
+  }
+  if ($("#mdConnectedChip")) {
+    $("#mdConnectedChip").innerHTML = `<i data-ic="verified">verified</i> ${esc(cfg.username || "MangaDex Hesabı")}`;
+  }
+  if ($("#mdUsername") && !$("#mdUsername").matches(":focus") && cfg.username) {
+    $("#mdUsername").value = cfg.username;
+  }
+  if ($("#mdClientId") && cfg.has_client_id && !$("#mdClientId").value) {
+    $("#mdClientId").placeholder = "Kayıtlı (değiştirmek için yenisini yaz)";
+  }
+  if ($("#mdClientSecret") && cfg.has_client_secret && !$("#mdClientSecret").value) {
+    $("#mdClientSecret").placeholder = "Kayıtlı (değiştirmek için yenisini yaz)";
+  }
+  if ($("#mdConflictMode")) $("#mdConflictMode").value = cfg.conflict_mode || "fill_missing";
+  if ($("#mdTwoWayPush")) {
+    $("#mdTwoWayPush").checked = Boolean(cfg.two_way_push);
+    $("#mdTwoWayPush").disabled = !connected;
+  }
+  if ($("#mdIncludeReadMarkers")) $("#mdIncludeReadMarkers").checked = cfg.include_read_markers !== false;
+  if ($("#mdIncludeSynopsis")) $("#mdIncludeSynopsis").checked = cfg.include_synopsis !== false;
+  if ($("#mdIncludeNsfw")) $("#mdIncludeNsfw").checked = Boolean(cfg.include_nsfw);
+  if ($("#mdAutoStart")) $("#mdAutoStart").checked = Boolean(cfg.auto_sync_on_start);
+  if ($("#mdPublicListInput") && !$("#mdPublicListInput").matches(":focus") && cfg.last_list_id && !$("#mdPublicListInput").value) {
+    $("#mdPublicListInput").value = cfg.last_list_id;
+  }
+
+  const badge = $("#navBadgeMd");
+  if (badge) {
+    const linked = Number(st.linked_manga || 0);
+    badge.textContent = String(linked);
+    badge.style.display = linked > 0 ? "inline-flex" : "none";
+  }
+  if ($("#mdStatusBadge")) {
+    $("#mdStatusBadge").textContent = connected
+      ? (cfg.last_sync_at ? `Son: ${cfg.last_sync_at.slice(0, 16)}` : "Bağlı")
+      : (cfg.last_sync_at ? `Son: ${cfg.last_sync_at.slice(0, 16)}` : "Hazır");
+  }
+  if ($("#mdStatsStrip")) {
+    const baseText = `${st.total_manga || 0} manga · ${st.linked_manga || 0} MangaDex bağlı`;
+    $("#mdStatsStrip").textContent = cfg.last_sync_summary ? `${baseText} — ${cfg.last_sync_summary}` : baseText;
+  }
+}
+
+async function loadMangadexSyncStatus() {
+  try {
+    const res = await api("/api/sync/mangadex/status");
+    renderMangadexSyncStatus(res);
+  } catch {
+    // non-fatal
+  }
+}
+
+async function saveMangadexSyncSettings() {
+  try {
+    const payload = {
+      conflict_mode: $("#mdConflictMode")?.value || "fill_missing",
+      two_way_push: Boolean($("#mdTwoWayPush")?.checked),
+      include_read_markers: Boolean($("#mdIncludeReadMarkers")?.checked),
+      include_synopsis: Boolean($("#mdIncludeSynopsis")?.checked),
+      include_nsfw: Boolean($("#mdIncludeNsfw")?.checked),
+      auto_sync_on_start: Boolean($("#mdAutoStart")?.checked),
+    };
+    const cid = ($("#mdClientId")?.value || "").trim();
+    const csec = ($("#mdClientSecret")?.value || "").trim();
+    const uname = ($("#mdUsername")?.value || "").trim();
+    if (cid) payload.client_id = cid;
+    if (csec) payload.client_secret = csec;
+    if (uname) payload.username = uname;
+
+    const res = await api("/api/sync/mangadex/settings", {
+      method: "PUT",
+      body: JSON.stringify({ settings: payload }),
+    });
+    renderMangadexSyncStatus(res);
+    toast("MangaDex tercihleri kaydedildi", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function handleMangadexConnect() {
+  const btn = $("#btnMdConnect");
+  const client_id = ($("#mdClientId")?.value || "").trim();
+  const client_secret = ($("#mdClientSecret")?.value || "").trim();
+  const username = ($("#mdUsername")?.value || "").trim();
+  const password = $("#mdPassword")?.value || "";
+  if (!username || !password) {
+    toast("Bağlanmak için MangaDex kullanıcı adı ve şifreni gir.", "error");
+    return;
+  }
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Bağlanıyor...";
+  }
+  try {
+    const res = await api("/api/sync/mangadex/connect", {
+      method: "POST",
+      body: JSON.stringify({ client_id, client_secret, username, password }),
+    });
+    if ($("#mdPassword")) $("#mdPassword").value = "";
+    if ($("#mdClientId")) $("#mdClientId").value = "";
+    if ($("#mdClientSecret")) $("#mdClientSecret").value = "";
+    showMangadexResult(res.message || "MangaDex bağlandı", true);
+    toast(res.message || "MangaDex hesabı bağlandı", "success");
+    await loadMangadexSyncStatus();
+  } catch (err) {
+    showMangadexResult(err.message, false);
+    toast(err.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-ic="link">link</i> MangaDex'e Bağlan`;
+    }
+  }
+}
+
+async function handleMangadexDisconnect() {
+  if (!confirm("MangaDex bağlantısı kesilsin mi? (Kayıtlı belirteçler silinir, kütüphanendeki mangalar korunur)")) return;
+  try {
+    await api("/api/sync/mangadex/disconnect", {
+      method: "POST",
+      body: JSON.stringify({ clear_credentials: false }),
+    });
+    toast("MangaDex bağlantısı kesildi.", "info");
+    await loadMangadexSyncStatus();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function handleMangadexTest() {
+  try {
+    const res = await api("/api/sync/mangadex/test", { method: "POST", body: JSON.stringify({}) });
+    showMangadexResult(res.message || "Bağlantı başarılı", true);
+    toast(res.message || "Bağlantı doğrulandı", "success");
+  } catch (err) {
+    showMangadexResult(err.message, false);
+    toast(err.message, "error");
+  }
+}
+
+async function handleMangadexPull() {
+  const btn = $("#btnMdPull");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Çekiliyor...";
+  }
+  try {
+    const res = await api("/api/sync/mangadex/pull", {
+      method: "POST",
+      body: JSON.stringify({
+        conflict_mode: $("#mdConflictMode")?.value || "fill_missing",
+        include_read_markers: Boolean($("#mdIncludeReadMarkers")?.checked),
+        include_synopsis: Boolean($("#mdIncludeSynopsis")?.checked),
+      }),
+    });
+    renderMangadexSyncStatus(res);
+    showMangadexResult(`MangaDex çekimi tamamlandı: ${res.summary}`, true);
+    toast("MangaDex senkronizasyonu tamamlandı", "success");
+    await actions.loadEntries?.();
+  } catch (err) {
+    showMangadexResult(err.message, false);
+    toast(err.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-ic="sync">sync</i> MangaDex'ten Çek`;
+    }
+  }
+}
+
+async function handleMangadexPushAll() {
+  const btn = $("#btnMdPushAll");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Gönderiliyor...";
+  }
+  try {
+    const res = await api("/api/sync/mangadex/push-all", { method: "POST", body: JSON.stringify({}) });
+    renderMangadexSyncStatus(res);
+    showMangadexResult(`MangaDex gönderimi: ${res.summary}`, true);
+    toast("Bağlı mangalar MangaDex'e gönderildi", "success");
+  } catch (err) {
+    showMangadexResult(err.message, false);
+    toast(err.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-ic="upload">upload</i> Tümünü Gönder`;
+    }
+  }
+}
+
+async function handleMangadexPullList() {
+  const list_id = ($("#mdPublicListInput")?.value || "").trim();
+  if (!list_id) {
+    toast("Önce bir MangaDex MDList linki veya UUID yapıştır.", "error");
+    return;
+  }
+  const btn = $("#btnMdPullList");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Çekiliyor...";
+  }
+  try {
+    const res = await api("/api/sync/mangadex/pull-list", {
+      method: "POST",
+      body: JSON.stringify({
+        list_id,
+        conflict_mode: $("#mdConflictMode")?.value || "fill_missing",
+      }),
+    });
+    renderMangadexSyncStatus(res);
+    showMangadexResult(`MDList (${res.list_name || list_id}): ${res.summary}`, true);
+    toast("Public MDList aktarıldı", "success");
+    await actions.loadEntries?.();
+  } catch (err) {
+    showMangadexResult(err.message, false);
+    toast(err.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-ic="download">download</i> Listeyi Kütüphaneye Çek`;
+    }
+  }
+}
+
+async function handleMangadexFileUpload(ev) {
+  const file = ev.target?.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const res = await api("/api/sync/mangadex/import-json", {
+      method: "POST",
+      body: JSON.stringify({
+        json_text: text,
+        conflict_mode: $("#mdConflictMode")?.value || "fill_missing",
+      }),
+    });
+    renderMangadexSyncStatus(res);
+    showMangadexResult(`JSON aktarımı: ${res.summary}`, true);
+    toast("MangaDex JSON dosyası aktarıldı", "success");
+    await actions.loadEntries?.();
+  } catch (err) {
+    showMangadexResult(err.message, false);
+    toast(err.message, "error");
+  } finally {
+    ev.target.value = "";
+  }
+}
+
+async function handleMangadexJsonPaste() {
+  const raw = ($("#mdJsonPaste")?.value || "").trim();
+  if (!raw) {
+    toast("Aktarmak için önce JSON metnini yapıştır.", "error");
+    return;
+  }
+  try {
+    const res = await api("/api/sync/mangadex/import-json", {
+      method: "POST",
+      body: JSON.stringify({
+        json_text: raw,
+        conflict_mode: $("#mdConflictMode")?.value || "fill_missing",
+      }),
+    });
+    if ($("#mdJsonPaste")) $("#mdJsonPaste").value = "";
+    renderMangadexSyncStatus(res);
+    showMangadexResult(`JSON aktarımı: ${res.summary}`, true);
+    toast("MangaDex JSON aktarıldı", "success");
+    await actions.loadEntries?.();
+  } catch (err) {
+    showMangadexResult(err.message, false);
+    toast(err.message, "error");
+  }
+}
+
+async function runMangadexAutoSyncIfEnabled() {
+  if (mdAutoSyncDone) return;
+  mdAutoSyncDone = true;
+  try {
+    const st = await api("/api/sync/mangadex/status");
+    if (st?.settings?.auto_sync_on_start && st?.settings?.connected) {
+      const res = await api("/api/sync/mangadex/pull", {
+        method: "POST",
+        body: JSON.stringify({ conflict_mode: st.settings.conflict_mode || "fill_missing" }),
+      });
+      if ((res.added || 0) + (res.updated || 0) > 0) {
+        toast(`MangaDex otomatik senkron: ${res.summary}`, "info");
+        await actions.loadEntries?.();
+      }
+    }
+  } catch {
+    // silent auto-sync failure
+  }
+}
+
+/* -------------------- AniList GraphQL API v2 Sync -------------------- */
+
+let alAutoSyncDone = false;
+
+function showAnilistResult(message, ok = true) {
+  const el = $("#alSyncResult");
+  if (!el) return;
+  el.style.display = "block";
+  el.className = `mal-result-banner ${ok ? "is-ok" : "is-err"}`;
+  el.textContent = message;
+}
+
+function renderAnilistSyncStatus(res) {
+  const cfg = res?.settings || {};
+  const st = res?.stats || {};
+  const connected = Boolean(cfg.connected);
+
+  if ($("#alModeTag")) {
+    $("#alModeTag").textContent = connected ? `OAuth2 Bağlı (${cfg.username || "AniList"})` : (cfg.username ? `Public (${cfg.username})` : "Hazır");
+    $("#alModeTag").className = `mal-api-mode-tag ${connected ? "is-ok" : ""}`;
+  }
+  if ($("#alConnectedBar")) $("#alConnectedBar").style.display = connected ? "flex" : "none";
+  if ($("#alConnectFormWrap")) $("#alConnectFormWrap").style.display = connected ? "none" : "block";
+  if ($("#alConnectedChip")) {
+    $("#alConnectedChip").innerHTML = `<i data-ic="verified">verified</i> ${esc(cfg.username || "AniList Hesabı")}`;
+  }
+  if ($("#alUsername") && !$("#alUsername").matches(":focus") && cfg.username) {
+    $("#alUsername").value = cfg.username;
+  }
+  if ($("#alClientId") && !$("#alClientId").matches(":focus") && cfg.client_id) {
+    $("#alClientId").value = cfg.client_id;
+  }
+  if ($("#alConflictMode")) $("#alConflictMode").value = cfg.conflict_mode || "fill_missing";
+  if ($("#alIncAnime")) $("#alIncAnime").checked = cfg.include_anime !== false;
+  if ($("#alIncManga")) $("#alIncManga").checked = cfg.include_manga !== false;
+  if ($("#alIncludeSynopsis")) $("#alIncludeSynopsis").checked = cfg.include_synopsis !== false;
+  if ($("#alAutoStart")) $("#alAutoStart").checked = Boolean(cfg.auto_sync_on_start);
+  if ($("#alTwoWayPush")) {
+    $("#alTwoWayPush").checked = Boolean(cfg.two_way_push);
+    $("#alTwoWayPush").disabled = !connected;
+  }
+
+  const badge = $("#navBadgeAl");
+  if (badge) {
+    const linked = Number(st.linked_entries || 0);
+    badge.textContent = String(linked);
+    badge.style.display = linked > 0 ? "inline-flex" : "none";
+  }
+  if ($("#alStatusBadge")) {
+    $("#alStatusBadge").textContent = cfg.last_sync_at
+      ? `Son: ${cfg.last_sync_at.slice(0, 16)}`
+      : (connected ? "Bağlı" : "Hazır");
+  }
+  if ($("#alStatsStrip")) {
+    const baseText = `${st.total_anime || 0} anime · ${st.total_manga || 0} manga · ${st.linked_entries || 0} AniList bağlı`;
+    $("#alStatsStrip").textContent = cfg.last_sync_summary ? `${baseText} — ${cfg.last_sync_summary}` : baseText;
+  }
+}
+
+async function loadAnilistSyncStatus() {
+  try {
+    const res = await api("/api/sync/anilist/status");
+    renderAnilistSyncStatus(res);
+  } catch {
+    // non-fatal
+  }
+}
+
+async function saveAnilistSyncSettings() {
+  try {
+    const payload = {
+      username: ($("#alUsername")?.value || "").trim(),
+      client_id: ($("#alClientId")?.value || "").trim(),
+      conflict_mode: $("#alConflictMode")?.value || "fill_missing",
+      include_anime: Boolean($("#alIncAnime")?.checked),
+      include_manga: Boolean($("#alIncManga")?.checked),
+      include_synopsis: Boolean($("#alIncludeSynopsis")?.checked),
+      auto_sync_on_start: Boolean($("#alAutoStart")?.checked),
+      two_way_push: Boolean($("#alTwoWayPush")?.checked),
+    };
+    const res = await api("/api/sync/anilist/settings", {
+      method: "PUT",
+      body: JSON.stringify({ settings: payload }),
+    });
+    renderAnilistSyncStatus(res);
+    toast("AniList tercihleri kaydedildi", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function handleAnilistConnect() {
+  const access_token = ($("#alAccessToken")?.value || "").trim();
+  const client_id = ($("#alClientId")?.value || "").trim();
+  if (!access_token) {
+    toast("Bağlanmak için AniList Access Token yapıştır.", "error");
+    return;
+  }
+  const btn = $("#btnAlConnect");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Doğrulanıyor...";
+  }
+  try {
+    const res = await api("/api/sync/anilist/connect", {
+      method: "POST",
+      body: JSON.stringify({ access_token, client_id }),
+    });
+    if ($("#alAccessToken")) $("#alAccessToken").value = "";
+    showAnilistResult(res.message || "AniList hesabı bağlandı", true);
+    toast(res.message || "AniList hesabı bağlandı", "success");
+    await loadAnilistSyncStatus();
+  } catch (err) {
+    showAnilistResult(err.message, false);
+    toast(err.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-ic="link">link</i> Token ile Bağlan`;
+    }
+  }
+}
+
+async function handleAnilistDisconnect() {
+  if (!confirm("AniList OAuth2 bağlantısı kesilsin mi? (Kayıtlı token silinir, kütüphanendeki kayıtlar korunur)")) return;
+  try {
+    await api("/api/sync/anilist/disconnect", {
+      method: "POST",
+      body: JSON.stringify({ clear_client_id: false }),
+    });
+    toast("AniList bağlantısı kesildi.", "info");
+    await loadAnilistSyncStatus();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function handleAnilistTest() {
+  try {
+    const res = await api("/api/sync/anilist/test", { method: "POST", body: JSON.stringify({}) });
+    showAnilistResult(res.message || "Bağlantı başarılı", true);
+    toast(res.message || "Bağlantı doğrulandı", "success");
+  } catch (err) {
+    showAnilistResult(err.message, false);
+    toast(err.message, "error");
+  }
+}
+
+async function handleAnilistPull() {
+  const btn = $("#btnAlPull");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Çekiliyor...";
+  }
+  try {
+    const res = await api("/api/sync/anilist/pull", {
+      method: "POST",
+      body: JSON.stringify({
+        username: ($("#alUsername")?.value || "").trim(),
+        include_anime: Boolean($("#alIncAnime")?.checked),
+        include_manga: Boolean($("#alIncManga")?.checked),
+        conflict_mode: $("#alConflictMode")?.value || "fill_missing",
+        include_synopsis: Boolean($("#alIncludeSynopsis")?.checked),
+      }),
+    });
+    renderAnilistSyncStatus(res);
+    showAnilistResult(`AniList çekimi tamamlandı: ${res.summary}`, true);
+    toast("AniList senkronizasyonu tamamlandı", "success");
+    await actions.loadEntries?.();
+  } catch (err) {
+    showAnilistResult(err.message, false);
+    toast(err.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-ic="sync">sync</i> AniList'ten Çek`;
+    }
+  }
+}
+
+async function handleAnilistPushAll() {
+  const btn = $("#btnAlPushAll");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Gönderiliyor...";
+  }
+  try {
+    const res = await api("/api/sync/anilist/push-all", { method: "POST", body: JSON.stringify({}) });
+    renderAnilistSyncStatus(res);
+    showAnilistResult(`AniList gönderimi: ${res.summary}`, true);
+    toast("Bağlı kayıtlar AniList'e gönderildi", "success");
+  } catch (err) {
+    showAnilistResult(err.message, false);
+    toast(err.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-ic="upload">upload</i> Tümünü Gönder`;
+    }
+  }
+}
+
+async function handleAnilistFileUpload(ev) {
+  const file = ev.target?.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const res = await api("/api/sync/anilist/import-json", {
+      method: "POST",
+      body: JSON.stringify({
+        json_text: text,
+        conflict_mode: $("#alConflictMode")?.value || "fill_missing",
+      }),
+    });
+    renderAnilistSyncStatus(res);
+    showAnilistResult(`JSON aktarımı: ${res.summary}`, true);
+    toast("AniList JSON dosyası aktarıldı", "success");
+    await actions.loadEntries?.();
+  } catch (err) {
+    showAnilistResult(err.message, false);
+    toast(err.message, "error");
+  } finally {
+    ev.target.value = "";
+  }
+}
+
+async function handleAnilistJsonPaste() {
+  const raw = ($("#alJsonPaste")?.value || "").trim();
+  if (!raw) {
+    toast("Aktarmak için önce JSON metnini yapıştır.", "error");
+    return;
+  }
+  try {
+    const res = await api("/api/sync/anilist/import-json", {
+      method: "POST",
+      body: JSON.stringify({
+        json_text: raw,
+        conflict_mode: $("#alConflictMode")?.value || "fill_missing",
+      }),
+    });
+    if ($("#alJsonPaste")) $("#alJsonPaste").value = "";
+    renderAnilistSyncStatus(res);
+    showAnilistResult(`JSON aktarımı: ${res.summary}`, true);
+    toast("AniList JSON aktarıldı", "success");
+    await actions.loadEntries?.();
+  } catch (err) {
+    showAnilistResult(err.message, false);
+    toast(err.message, "error");
+  }
+}
+
+async function runAnilistAutoSyncIfEnabled() {
+  if (alAutoSyncDone) return;
+  alAutoSyncDone = true;
+  try {
+    const st = await api("/api/sync/anilist/status");
+    if (st?.settings?.auto_sync_on_start && (st?.settings?.username || st?.settings?.connected)) {
+      const res = await api("/api/sync/anilist/pull", {
+        method: "POST",
+        body: JSON.stringify({
+          username: st.settings.username || "",
+          conflict_mode: st.settings.conflict_mode || "fill_missing",
+        }),
+      });
+      if ((res.added || 0) + (res.updated || 0) > 0) {
+        toast(`AniList otomatik senkron: ${res.summary}`, "info");
+        await actions.loadEntries?.();
+      }
+    }
+  } catch {
+    // silent auto-sync failure
+  }
+}
+
+export { loadAppPreferences, loadDeviceSyncStatus, loadHltbSyncStatus, runHltbAutoSyncIfEnabled, loadMangadexSyncStatus, runMangadexAutoSyncIfEnabled, loadAnilistSyncStatus, runAnilistAutoSyncIfEnabled, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget };

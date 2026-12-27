@@ -23,10 +23,10 @@ from pathlib import Path
 from typing import Any
 
 from . import browsers, config, db, logger as app_logger, media_utils, template_engine
-from .services import backup, calendar, cloud_backup, device_sync, dramas as dramas_svc, episodes, hltb as hltb_svc, hltb_sync, mal_sync, plugins, search, updater
+from .services import anilist_sync, backup, calendar, cloud_backup, device_sync, dramas as dramas_svc, episodes, hltb as hltb_svc, hltb_sync, mal_sync, mangadex_sync, plugins, search, updater
 
 SERVER_REF: dict[str, Any] = {"httpd": None}
-ROUTER_REV: int = 256
+ROUTER_REV: int = 259
 SESSION_CSRF_TOKEN: str = secrets.token_urlsafe(24)
 _ALLOWED_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
@@ -333,6 +333,10 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True, "peers": device_sync.discover_lan_peers(timeout=t_sec)})
             elif path == "/api/sync/hltb/status":
                 self.send_json(hltb_sync.get_hltb_sync_status())
+            elif path == "/api/sync/mangadex/status":
+                self.send_json(mangadex_sync.get_mangadex_sync_status())
+            elif path == "/api/sync/anilist/status":
+                self.send_json(anilist_sync.get_anilist_sync_status())
             elif path == "/api/sync/hltb/export-csv":
                 res = hltb_sync.build_hltb_export_csv()
                 as_json = (qs.get("format", [""])[0] or "").strip().lower() == "json"
@@ -736,6 +740,96 @@ class AppHandler(BaseHTTPRequestHandler):
                 except (TypeError, ValueError):
                     lim = 15
                 self.send_json(hltb_svc.fill_missing_hltb_benchmarks(limit=lim))
+            elif path == "/api/sync/mangadex/connect":
+                body = self.read_json_body()
+                self.send_json(
+                    mangadex_sync.connect_personal_client(
+                        client_id=str(body.get("client_id") or ""),
+                        client_secret=str(body.get("client_secret") or ""),
+                        username=str(body.get("username") or ""),
+                        password=str(body.get("password") or ""),
+                    )
+                )
+            elif path == "/api/sync/mangadex/disconnect":
+                body = self.read_json_body()
+                self.send_json(
+                    mangadex_sync.disconnect_mangadex(
+                        clear_credentials=bool(body.get("clear_credentials", False))
+                    )
+                )
+            elif path == "/api/sync/mangadex/test":
+                self.send_json(mangadex_sync.test_mangadex_connection())
+            elif path == "/api/sync/mangadex/pull":
+                body = self.read_json_body()
+                sync_res = mangadex_sync.sync_pull_from_mangadex(
+                    conflict_mode=body.get("conflict_mode"),
+                    include_read_markers=body.get("include_read_markers"),
+                    include_synopsis=body.get("include_synopsis"),
+                )
+                plugins.emit_hook("sync_completed", "mangadex_pull", sync_res)
+                self.send_json(sync_res)
+            elif path == "/api/sync/mangadex/push-all":
+                sync_res = mangadex_sync.push_all_to_mangadex()
+                plugins.emit_hook("sync_completed", "mangadex_push_all", sync_res)
+                self.send_json(sync_res)
+            elif path == "/api/sync/mangadex/pull-list":
+                body = self.read_json_body()
+                sync_res = mangadex_sync.sync_pull_public_list(
+                    str(body.get("list_id") or body.get("url") or ""),
+                    conflict_mode=body.get("conflict_mode"),
+                )
+                plugins.emit_hook("sync_completed", "mangadex_list", sync_res)
+                self.send_json(sync_res)
+            elif path == "/api/sync/mangadex/import-json":
+                body = self.read_json_body()
+                raw_in = body.get("json_data") if body.get("json_data") is not None else str(body.get("json_text") or "")
+                sync_res = mangadex_sync.sync_import_json(
+                    raw_in,
+                    conflict_mode=body.get("conflict_mode"),
+                )
+                plugins.emit_hook("sync_completed", "mangadex_json", sync_res)
+                self.send_json(sync_res)
+            elif path == "/api/sync/anilist/connect":
+                body = self.read_json_body()
+                self.send_json(
+                    anilist_sync.connect_with_token(
+                        str(body.get("access_token") or ""),
+                        client_id=str(body.get("client_id") or ""),
+                    )
+                )
+            elif path == "/api/sync/anilist/disconnect":
+                body = self.read_json_body()
+                self.send_json(
+                    anilist_sync.disconnect_anilist(
+                        clear_client_id=bool(body.get("clear_client_id", False))
+                    )
+                )
+            elif path == "/api/sync/anilist/test":
+                self.send_json(anilist_sync.test_anilist_connection())
+            elif path == "/api/sync/anilist/pull":
+                body = self.read_json_body()
+                sync_res = anilist_sync.sync_pull_from_anilist(
+                    username=str(body.get("username") or ""),
+                    include_anime=body.get("include_anime"),
+                    include_manga=body.get("include_manga"),
+                    conflict_mode=body.get("conflict_mode"),
+                    include_synopsis=body.get("include_synopsis"),
+                )
+                plugins.emit_hook("sync_completed", "anilist_pull", sync_res)
+                self.send_json(sync_res)
+            elif path == "/api/sync/anilist/push-all":
+                sync_res = anilist_sync.push_all_to_anilist()
+                plugins.emit_hook("sync_completed", "anilist_push_all", sync_res)
+                self.send_json(sync_res)
+            elif path == "/api/sync/anilist/import-json":
+                body = self.read_json_body()
+                raw_in = body.get("json_data") if body.get("json_data") is not None else str(body.get("json_text") or "")
+                sync_res = anilist_sync.sync_import_json(
+                    raw_in,
+                    conflict_mode=body.get("conflict_mode"),
+                )
+                plugins.emit_hook("sync_completed", "anilist_json", sync_res)
+                self.send_json(sync_res)
             elif path == "/api/backup/cloud/auto-run":
                 self.send_json(cloud_backup.maybe_run_auto_cloud_backup())
             elif path == "/api/backup/cloud/gdrive/start":
@@ -864,6 +958,27 @@ class AppHandler(BaseHTTPRequestHandler):
                 body = self.read_json_body()
                 saved = hltb_sync.save_hltb_sync_settings(body.get("settings", body))
                 self.send_json({"ok": True, "settings": saved, **hltb_sync.get_hltb_sync_status()})
+            elif path == "/api/sync/mangadex/settings":
+                body = self.read_json_body()
+                raw_cfg = body.get("settings", body)
+                if isinstance(raw_cfg, dict):
+                    safe_patch = {
+                        k: v for k, v in raw_cfg.items()
+                        if k not in ("access_token", "refresh_token", "token_expires_at", "password")
+                        and not (k in ("client_id", "client_secret") and not str(v or "").strip())
+                    }
+                    mangadex_sync.save_mangadex_settings(safe_patch)
+                self.send_json(mangadex_sync.get_mangadex_sync_status())
+            elif path == "/api/sync/anilist/settings":
+                body = self.read_json_body()
+                raw_cfg = body.get("settings", body)
+                if isinstance(raw_cfg, dict):
+                    safe_patch = {
+                        k: v for k, v in raw_cfg.items()
+                        if k not in ("access_token",)
+                    }
+                    anilist_sync.save_anilist_settings(safe_patch)
+                self.send_json(anilist_sync.get_anilist_sync_status())
             elif path.startswith("/api/gifs/"):
                 self.handle_update_gif(self._parse_id(path, "/api/gifs/"), self.read_json_body(), partial=False)
             elif path.startswith("/api/dramas/"):
@@ -1068,6 +1183,8 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn.close()
         entry_dict = db.row_to_dict(row)
         mal_sync.maybe_auto_push_entry_async(entry_dict)
+        mangadex_sync.maybe_auto_push_entry_async(entry_dict)
+        anilist_sync.maybe_auto_push_entry_async(entry_dict)
         plugins.emit_hook("entry_created", entry_dict)
         self.send_json({"entry": entry_dict}, status=201)
 
@@ -1091,6 +1208,8 @@ class AppHandler(BaseHTTPRequestHandler):
                 conn.close()
         entry_dict = db.row_to_dict(row)
         mal_sync.maybe_auto_push_entry_async(entry_dict)
+        mangadex_sync.maybe_auto_push_entry_async(entry_dict)
+        anilist_sync.maybe_auto_push_entry_async(entry_dict)
         plugins.emit_hook("entry_updated", entry_dict)
         self.send_json({"entry": entry_dict})
 

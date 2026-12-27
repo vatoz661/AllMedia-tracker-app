@@ -15,7 +15,7 @@ import { loadDramas, renderDramasView, openDramaDetail, closeDramaModal, closeDr
 import { loadAndRenderTierList, pauseTierPoolRecycler, hideQuickTierPopover, bindTierListEvents } from "./tierlist.js";
 import { loadAndRenderAwards, closeAwardModal, bindAwardsEvents } from "./awards.js";
 import { loadAndRenderCalendar, closeCalendarEventModal, bindCalendarEvents } from "./calendar.js";
-import { loadAppPreferences, loadDeviceSyncStatus, loadHltbSyncStatus, runHltbAutoSyncIfEnabled, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget, bindSettingsEvents } from "./settings.js";
+import { loadAppPreferences, loadDeviceSyncStatus, loadHltbSyncStatus, runHltbAutoSyncIfEnabled, loadMangadexSyncStatus, runMangadexAutoSyncIfEnabled, loadAnilistSyncStatus, runAnilistAutoSyncIfEnabled, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget, bindSettingsEvents } from "./settings.js";
 import { applyLanguageToDom } from "./i18n.js";
 import { initPluginsRuntime, loadPluginsManager, bindPluginEvents, closeThemeBuilderModal, closePluginConfigModal, closePluginReportModal, closePluginTrustModal, getPluginNavViewMeta, renderPluginNavView } from "./plugins.js";
 import { iconHtml } from "./ui.js";
@@ -261,7 +261,9 @@ function renderCurrentView() {
     loadAppPreferences();
     renderSearchEnginesSettings();
     loadMalSyncStatus();
+    loadAnilistSyncStatus();
     loadHltbSyncStatus();
+    loadMangadexSyncStatus();
     loadPluginsManager();
     loadEpisodeSettings();
     loadCoverSettingsAndAudit();
@@ -720,7 +722,9 @@ async function init() {
     }
     // Optional non-blocking MAL auto-sync, opt-in cloud auto-backup & silent GitHub update check
     runMalAutoSyncIfEnabled();
+    runAnilistAutoSyncIfEnabled();
     runHltbAutoSyncIfEnabled();
+    runMangadexAutoSyncIfEnabled();
     runAutoCloudBackupIfEnabled();
     setTimeout(() => checkForUpdatesUi({ force: false, silent: true }), 1400);
   } catch (err) {

@@ -50,6 +50,17 @@ def export_full_backup() -> dict[str, Any]:
                     val["client_secret"] = ""
                     val["access_token"] = ""
                     val["refresh_token"] = ""
+                elif r["setting_key"] == "mangadex_sync_settings" and isinstance(val, dict):
+                    val = dict(val)
+                    val["client_id"] = ""
+                    val["client_secret"] = ""
+                    val["access_token"] = ""
+                    val["refresh_token"] = ""
+                    val["token_expires_at"] = 0
+                elif r["setting_key"] == "anilist_sync_settings" and isinstance(val, dict):
+                    val = dict(val)
+                    val["client_id"] = ""
+                    val["access_token"] = ""
                 elif r["setting_key"] == "mal_oauth_pending":
                     continue
                 elif r["setting_key"] == "cloud_backup_settings" and isinstance(val, dict):

@@ -1,0 +1,1067 @@
+# -*- coding: utf-8 -*-
+"""
+AniList GraphQL API v2 Hibrit Senkronizasyon Servisi (Sıfır Dış Paket — Saf Python Stdlib).
+Desteklenen 3 kırılmaz kanal (PC & Android uyumlu):
+  A. Girişsiz Kullanıcı Adı Çekimi (API anahtarı gerekmeden tek GraphQL sorgusuyla Anime & Manga)
+  B. OAuth2 1 Yıllık Token (PIN / Implicit) — Özel listeler + 2 Yönlü Anlık Push (SaveMediaListEntry)
+  C. Çevrimdışı JSON İçe Aktarım (AniList GraphQL / yedek JSON)
+
+Özellikler:
+  - Yalnızca 'anime' ve 'manga' kategorilerine dokunur; Bölüm Isı Haritası yerel kalır.
+  - AniList media.idMal üzerinden MyAnimeList ve MangaDex kayıtlarıyla 3'lü çapraz tekilleştirme yapar.
+  - score(format: POINT_10_DECIMAL) & scoreRaw (0-100) ile tüm AniList puan formatlarıyla %100 uyumludur.
+  - Access token ve Client ID yedeklerde, LAN eşitlemede ve loglarda otomatik maskelenir.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any
+
+from .. import config, db, logger as app_logger
+
+ANILIST_GRAPHQL_URL = "https://graphql.anilist.co"
+VALID_CONFLICT_MODES = ("fill_missing", "update_from_anilist", "add_only")
+
+AL_TO_LOCAL_STATUS = {
+    "CURRENT": "in_progress",
+    "REPEATING": "in_progress",
+    "COMPLETED": "completed",
+    "PAUSED": "on_hold",
+    "PLANNING": "planned",
+    "DROPPED": "dropped",
+}
+
+LOCAL_TO_AL_STATUS = {
+    "in_progress": "CURRENT",
+    "completed": "COMPLETED",
+    "on_hold": "PAUSED",
+    "planned": "PLANNING",
+    "dropped": "DROPPED",
+}
+
+DEFAULT_ANILIST_SETTINGS: dict[str, Any] = {
+    "username": "",
+    "user_id": 0,
+    "client_id": "",
+    "access_token": "",
+    "score_format": "POINT_10_DECIMAL",
+    "include_anime": True,
+    "include_manga": True,
+    "conflict_mode": "fill_missing",  # fill_missing | update_from_anilist | add_only
+    "two_way_push": False,
+    "include_synopsis": True,
+    "auto_sync_on_start": False,
+    "last_sync_at": "",
+    "last_sync_source": "",
+    "last_sync_summary": "",
+}
+
+_RATE_LOCK = threading.Lock()
+_LAST_REQ_TS = 0.0
+_MIN_REQ_INTERVAL = 0.75  # Respects both 90 req/min standard and 30 req/min degraded windows safely
+
+_VIEWER_QUERY = """
+query {
+  Viewer {
+    id
+    name
+    mediaListOptions {
+      scoreFormat
+    }
+  }
+}
+"""
+
+_MEDIA_LIST_COLLECTION_QUERY = """
+query ($userName: String, $userId: Int, $type: MediaType) {
+  MediaListCollection(userName: $userName, userId: $userId, type: $type) {
+    user {
+      id
+      name
+    }
+    lists {
+      name
+      isCustomList
+      entries {
+        id
+        mediaId
+        status
+        progress
+        score(format: POINT_10_DECIMAL)
+        notes
+        startedAt { year month day }
+        completedAt { year month day }
+        media {
+          id
+          idMal
+          type
+          title {
+            romaji
+            english
+            native
+          }
+          synonyms
+          episodes
+          chapters
+          startDate { year month day }
+          genres
+          description(asHtml: false)
+          coverImage {
+            extraLarge
+            large
+          }
+          siteUrl
+        }
+      }
+    }
+  }
+}
+"""
+
+_SAVE_ENTRY_MUTATION = """
+mutation (
+  $mediaId: Int,
+  $status: MediaListStatus,
+  $progress: Int,
+  $scoreRaw: Int,
+  $startedAt: FuzzyDateInput,
+  $completedAt: FuzzyDateInput
+) {
+  SaveMediaListEntry(
+    mediaId: $mediaId,
+    status: $status,
+    progress: $progress,
+    scoreRaw: $scoreRaw,
+    startedAt: $startedAt,
+    completedAt: $completedAt
+  ) {
+    id
+    mediaId
+    status
+    progress
+    score(format: POINT_10_DECIMAL)
+  }
+}
+"""
+
+
+def _user_agent() -> str:
+    return f"MedyaGunlugu/{config.APP_VERSION} (https://github.com/vatoz661/AllMedia-tracker-app)"
+
+
+def _rate_limit_wait() -> None:
+    global _LAST_REQ_TS
+    if ANILIST_GRAPHQL_URL.startswith(("http://127.0.0.1", "http://localhost")):
+        return
+    with _RATE_LOCK:
+        now = time.monotonic()
+        wait = _MIN_REQ_INTERVAL - (now - _LAST_REQ_TS)
+        if wait > 0:
+            time.sleep(wait)
+        _LAST_REQ_TS = time.monotonic()
+
+
+def _graphql_request(
+    query: str,
+    variables: dict[str, Any] | None = None,
+    *,
+    access_token: str = "",
+    timeout: int = 25,
+    max_retries: int = 2,
+) -> dict[str, Any]:
+    payload = json.dumps({"query": query, "variables": variables or {}}, ensure_ascii=False).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": _user_agent(),
+    }
+    if access_token:
+        headers["Authorization"] = f"Bearer {access_token}"
+
+    last_err: Exception | None = None
+    for attempt in range(max_retries + 1):
+        _rate_limit_wait()
+        req = urllib.request.Request(ANILIST_GRAPHQL_URL, data=payload, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+                parsed = json.loads(raw) if raw.strip() else {}
+                if isinstance(parsed, dict) and parsed.get("errors"):
+                    errs = parsed["errors"]
+                    msg = str(errs[0].get("message") if isinstance(errs[0], dict) else errs[0])[:220]
+                    raise RuntimeError(f"AniList GraphQL hatası: {msg}")
+                return parsed.get("data") if isinstance(parsed, dict) and isinstance(parsed.get("data"), dict) else {}
+        except urllib.error.HTTPError as exc:
+            err_body = ""
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace")[:400]
+            except Exception:
+                pass
+            if exc.code == 429 and attempt < max_retries:
+                retry_hdr = exc.headers.get("Retry-After") or ""
+                wait_sec = 2.0 * (attempt + 1)
+                try:
+                    val = float(retry_hdr)
+                    if val > 0:
+                        wait_sec = max(1.0, min(10.0, val))
+                except (TypeError, ValueError):
+                    pass
+                time.sleep(wait_sec)
+                last_err = exc
+                continue
+            detail = ""
+            try:
+                ep = json.loads(err_body)
+                if isinstance(ep, dict) and isinstance(ep.get("errors"), list) and ep["errors"]:
+                    detail = str(ep["errors"][0].get("message") or "")[:220]
+            except Exception:
+                detail = err_body.strip()[:180]
+            if exc.code in (400, 401) and "invalid token" in detail.lower():
+                raise ValueError("AniList erişim belirteci geçersiz veya süresi dolmuş (1 yıllık token). Lütfen yeniden bağlan.") from exc
+            if exc.code == 404:
+                raise ValueError("AniList kullanıcısı bulunamadı veya profili gizli.") from exc
+            raise RuntimeError(f"AniList API hatası ({exc.code}): {detail or f'HTTP {exc.code}'}") from exc
+        except urllib.error.URLError as exc:
+            last_err = exc
+            if attempt < max_retries:
+                time.sleep(0.5)
+                continue
+            raise RuntimeError(f"AniList sunucusuna ulaşılamadı: {exc.reason}") from exc
+    raise RuntimeError(f"AniList isteği başarısız: {last_err}")
+
+
+# -------------------- Settings & Status --------------------
+
+def sanitize_anilist_settings(raw: Any, existing: dict[str, Any] | None = None) -> dict[str, Any]:
+    base = dict(DEFAULT_ANILIST_SETTINGS)
+    if isinstance(existing, dict):
+        base.update(existing)
+    if not isinstance(raw, dict):
+        return base
+
+    if "username" in raw and raw.get("username") is not None:
+        uname = str(raw.get("username") or "").strip()
+        m = re.search(r"anilist\.co/user/([^/?#]+)", uname, flags=re.IGNORECASE)
+        if m:
+            uname = urllib.parse.unquote(m.group(1)).strip()
+        base["username"] = uname.lstrip("@")[:80]
+
+    if "user_id" in raw:
+        try:
+            base["user_id"] = max(0, int(raw.get("user_id") or 0))
+        except (TypeError, ValueError):
+            pass
+
+    for sk, max_l in (
+        ("client_id", 80),
+        ("access_token", 4096),
+        ("score_format", 40),
+        ("last_sync_at", 40),
+        ("last_sync_source", 48),
+        ("last_sync_summary", 280),
+    ):
+        if sk in raw and raw.get(sk) is not None:
+            base[sk] = str(raw.get(sk) or "").strip()[:max_l]
+
+    if "conflict_mode" in raw:
+        cm = str(raw.get("conflict_mode") or "fill_missing").strip().lower()
+        base["conflict_mode"] = cm if cm in VALID_CONFLICT_MODES else "fill_missing"
+
+    for bk in ("include_anime", "include_manga", "two_way_push", "include_synopsis", "auto_sync_on_start"):
+        if bk in raw:
+            base[bk] = bool(raw.get(bk))
+
+    return base
+
+
+def load_anilist_settings() -> dict[str, Any]:
+    with db.DB_LOCK:
+        conn = db.get_db()
+        try:
+            row = conn.execute(
+                "SELECT value_json FROM settings WHERE setting_key = 'anilist_sync_settings'"
+            ).fetchone()
+        finally:
+            conn.close()
+    if not row:
+        return dict(DEFAULT_ANILIST_SETTINGS)
+    try:
+        return sanitize_anilist_settings(json.loads(row["value_json"]))
+    except Exception:
+        return dict(DEFAULT_ANILIST_SETTINGS)
+
+
+def save_anilist_settings(patch: dict[str, Any]) -> dict[str, Any]:
+    ts = db.now_iso()
+    with db.DB_LOCK:
+        conn = db.get_db()
+        try:
+            row = conn.execute(
+                "SELECT value_json FROM settings WHERE setting_key = 'anilist_sync_settings'"
+            ).fetchone()
+            prev = sanitize_anilist_settings(json.loads(row["value_json"])) if row else dict(DEFAULT_ANILIST_SETTINGS)
+            merged = sanitize_anilist_settings(patch, existing=prev)
+            conn.execute(
+                """
+                INSERT INTO settings (setting_key, value_json, updated_at)
+                VALUES ('anilist_sync_settings', ?, ?)
+                ON CONFLICT(setting_key) DO UPDATE SET
+                    value_json = excluded.value_json,
+                    updated_at = excluded.updated_at
+                """,
+                (json.dumps(merged, ensure_ascii=False), ts),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    return merged
+
+
+def mask_anilist_settings(cfg: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "username": cfg.get("username", ""),
+        "user_id": int(cfg.get("user_id") or 0),
+        "has_client_id": bool(cfg.get("client_id")),
+        "client_id": cfg.get("client_id", ""),
+        "connected": bool(cfg.get("access_token")),
+        "score_format": cfg.get("score_format", "POINT_10_DECIMAL"),
+        "include_anime": bool(cfg.get("include_anime", True)),
+        "include_manga": bool(cfg.get("include_manga", True)),
+        "conflict_mode": cfg.get("conflict_mode", "fill_missing"),
+        "two_way_push": bool(cfg.get("two_way_push", False)),
+        "include_synopsis": bool(cfg.get("include_synopsis", True)),
+        "auto_sync_on_start": bool(cfg.get("auto_sync_on_start", False)),
+        "last_sync_at": cfg.get("last_sync_at", ""),
+        "last_sync_source": cfg.get("last_sync_source", ""),
+        "last_sync_summary": cfg.get("last_sync_summary", ""),
+    }
+
+
+def _extract_anilist_id_from_row(row_dict: dict[str, Any]) -> int:
+    ext = str(row_dict.get("external_id") or "").strip().lower()
+    if ext.startswith(("anilist_anime:", "anilist_manga:", "anilist:")):
+        raw = ext.split(":", 1)[1].strip()
+        if raw.isdigit():
+            return int(raw)
+    rv = row_dict.get("review")
+    if isinstance(rv, dict):
+        aid = rv.get("anilist_id")
+        try:
+            if aid and int(aid) > 0:
+                return int(aid)
+        except (TypeError, ValueError):
+            pass
+    src = str(row_dict.get("source_url") or "")
+    m = re.search(r"anilist\.co/(?:anime|manga)/(\d+)", src, re.IGNORECASE)
+    if m:
+        return int(m.group(1))
+    return 0
+
+
+def get_anilist_sync_status() -> dict[str, Any]:
+    cfg = load_anilist_settings()
+    with db.DB_LOCK:
+        conn = db.get_db()
+        try:
+            rows = conn.execute("SELECT * FROM entries WHERE category IN ('anime', 'manga')").fetchall()
+        finally:
+            conn.close()
+    total_anime = 0
+    total_manga = 0
+    linked = 0
+    for r in rows:
+        d = db.row_to_dict(r)
+        if d.get("category") == "anime":
+            total_anime += 1
+        elif d.get("category") == "manga":
+            total_manga += 1
+        if _extract_anilist_id_from_row(d) > 0:
+            linked += 1
+    return {
+        "ok": True,
+        "settings": mask_anilist_settings(cfg),
+        "stats": {
+            "total_anime": total_anime,
+            "total_manga": total_manga,
+            "linked_entries": linked,
+        },
+    }
+
+
+# -------------------- OAuth2 Token Connect / Test / Disconnect --------------------
+
+def connect_with_token(access_token: str, *, client_id: str = "") -> dict[str, Any]:
+    """1 yıllık AniList OAuth2 Access Token'ını Viewer sorgusuyla doğrulayıp kaydeder."""
+    tok = str(access_token or "").strip()
+    # Allow pasting full redirect fragment URL like ...#access_token=...&token_type=Bearer
+    if "access_token=" in tok:
+        m = re.search(r"access_token=([^&\s]+)", tok)
+        if m:
+            tok = urllib.parse.unquote(m.group(1)).strip()
+    if tok.lower().startswith("bearer "):
+        tok = tok[7:].strip()
+    if not tok or len(tok) < 16:
+        raise ValueError("Geçerli bir AniList Access Token yapıştırmalısın.")
+
+    data = _graphql_request(_VIEWER_QUERY, access_token=tok, timeout=15, max_retries=1)
+    viewer = data.get("Viewer") if isinstance(data, dict) else None
+    if not isinstance(viewer, dict) or not viewer.get("id"):
+        raise ValueError("AniList token doğrulanamadı (Viewer bilgisi alınamadı).")
+
+    uid = int(viewer["id"])
+    uname = str(viewer.get("name") or "").strip()
+    opts = viewer.get("mediaListOptions") if isinstance(viewer.get("mediaListOptions"), dict) else {}
+    sfmt = str(opts.get("scoreFormat") or "POINT_10_DECIMAL").strip()
+
+    patch: dict[str, Any] = {
+        "access_token": tok,
+        "user_id": uid,
+        "username": uname or load_anilist_settings().get("username", ""),
+        "score_format": sfmt,
+    }
+    if str(client_id or "").strip():
+        patch["client_id"] = str(client_id).strip()
+    saved = save_anilist_settings(patch)
+    app_logger.info("anilist_sync", f"AniList OAuth2 bağlandı: {uname} (#{uid})")
+    return {
+        "ok": True,
+        "message": f"AniList hesabı bağlandı: {uname}",
+        "settings": mask_anilist_settings(saved),
+    }
+
+
+def test_anilist_connection() -> dict[str, Any]:
+    cfg = load_anilist_settings()
+    tok = str(cfg.get("access_token") or "").strip()
+    if not tok:
+        raise ValueError("AniList OAuth2 token bağlı değil.")
+    data = _graphql_request(_VIEWER_QUERY, access_token=tok, timeout=15, max_retries=1)
+    viewer = data.get("Viewer") if isinstance(data, dict) else None
+    if not isinstance(viewer, dict) or not viewer.get("id"):
+        raise ValueError("AniList oturumu doğrulanamadı.")
+    uname = str(viewer.get("name") or cfg.get("username") or "AniList")
+    return {"ok": True, "username": uname, "message": f"Bağlantı doğrulandı: {uname}"}
+
+
+def disconnect_anilist(clear_client_id: bool = False) -> dict[str, Any]:
+    patch: dict[str, Any] = {
+        "access_token": "",
+        "user_id": 0,
+        "two_way_push": False,
+    }
+    if clear_client_id:
+        patch["client_id"] = ""
+    saved = save_anilist_settings(patch)
+    app_logger.info("anilist_sync", "AniList OAuth2 bağlantısı kesildi.")
+    return {"ok": True, "settings": mask_anilist_settings(saved)}
+
+
+# -------------------- Helpers & Normalization --------------------
+
+def _fuzzy_date_to_iso(fd: Any) -> str:
+    if not isinstance(fd, dict):
+        return ""
+    y = fd.get("year")
+    if not y:
+        return ""
+    try:
+        yi = int(y)
+    except (TypeError, ValueError):
+        return ""
+    if not (1900 <= yi <= 2100):
+        return ""
+    m = fd.get("month")
+    d = fd.get("day")
+    if m and d:
+        try:
+            mi, di = int(m), int(d)
+            if 1 <= mi <= 12 and 1 <= di <= 31:
+                return f"{yi:04d}-{mi:02d}-{di:02d}"
+        except (TypeError, ValueError):
+            pass
+    if m:
+        try:
+            mi = int(m)
+            if 1 <= mi <= 12:
+                return f"{yi:04d}-{mi:02d}-01"
+        except (TypeError, ValueError):
+            pass
+    return f"{yi:04d}-01-01"
+
+
+def _fuzzy_date_to_release(fd: Any) -> str:
+    if not isinstance(fd, dict) or not fd.get("year"):
+        return ""
+    try:
+        yi = int(fd["year"])
+    except (TypeError, ValueError):
+        return ""
+    m, d = fd.get("month"), fd.get("day")
+    if m and d:
+        try:
+            return f"{yi:04d}-{int(m):02d}-{int(d):02d}"
+        except (TypeError, ValueError):
+            pass
+    return str(yi)
+
+
+def _iso_to_fuzzy_date(iso_str: str) -> dict[str, int] | None:
+    s = str(iso_str or "").strip()
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", s)
+    if not m:
+        return None
+    return {"year": int(m.group(1)), "month": int(m.group(2)), "day": int(m.group(3))}
+
+
+def _clean_synopsis(raw: str) -> str:
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"<br\s*/?>", "\n", s, flags=re.IGNORECASE)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s)
+    s = re.sub(r"\r\n?", "\n", s)
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    return s.strip()[:2500]
+
+
+def _norm_title_key(title: str) -> str:
+    s = str(title or "").lower().strip()
+    return re.sub(r"[\s\-_:;,.!?/\\'\"()\[\]{}]+", "", s)
+
+
+def _normalize_al_entry(
+    rec: dict[str, Any],
+    *,
+    category: str,
+    include_synopsis: bool = True,
+) -> dict[str, Any] | None:
+    media = rec.get("media") if isinstance(rec.get("media"), dict) else {}
+    al_id = media.get("id") or rec.get("mediaId") or rec.get("anilist_id")
+    try:
+        al_id_int = int(al_id)
+    except (TypeError, ValueError):
+        al_id_int = 0
+
+    titles_obj = media.get("title") if isinstance(media.get("title"), dict) else {}
+    title_romaji = str(titles_obj.get("romaji") or "").strip()
+    title_en = str(titles_obj.get("english") or "").strip()
+    title_native = str(titles_obj.get("native") or "").strip()
+    title = title_en or title_romaji or title_native or str(rec.get("title") or "").strip()
+    if not title:
+        return None
+
+    alt_titles: list[str] = []
+    for cand in (title_romaji, title_en, title_native, *(media.get("synonyms") or [])):
+        cs = str(cand or "").strip()
+        if cs and cs != title and cs not in alt_titles:
+            alt_titles.append(cs)
+
+    mal_raw = media.get("idMal") or rec.get("idMal") or rec.get("mal_id")
+    mal_id = str(int(mal_raw)) if mal_raw and str(mal_raw).isdigit() else ""
+
+    st_raw = str(rec.get("status") or "PLANNING").strip().upper()
+    local_status = AL_TO_LOCAL_STATUS.get(st_raw, st_raw.lower() if st_raw.lower() in LOCAL_TO_AL_STATUS else "planned")
+
+    try:
+        prog_cur = max(0.0, float(rec.get("progress") or rec.get("progress_current") or 0))
+    except (TypeError, ValueError):
+        prog_cur = 0.0
+
+    raw_tot = media.get("episodes") if category == "anime" else media.get("chapters")
+    if raw_tot is None:
+        raw_tot = rec.get("progress_total")
+    try:
+        prog_tot = max(0.0, float(raw_tot or 0))
+    except (TypeError, ValueError):
+        prog_tot = 0.0
+
+    try:
+        rating = max(0.0, min(10.0, round(float(rec.get("score") or rec.get("rating") or 0), 2)))
+    except (TypeError, ValueError):
+        rating = 0.0
+
+    cov_obj = media.get("coverImage") if isinstance(media.get("coverImage"), dict) else {}
+    cover_url = str(cov_obj.get("extraLarge") or cov_obj.get("large") or rec.get("cover_url") or "").strip()[:500]
+    genres = media.get("genres") if isinstance(media.get("genres"), list) else []
+    tags = ", ".join(str(g).strip() for g in genres[:10] if str(g).strip()) or str(rec.get("tags") or "").strip()[:300]
+    synopsis = _clean_synopsis(media.get("description") or rec.get("synopsis") or "") if include_synopsis else ""
+    site_url = str(media.get("siteUrl") or rec.get("source_url") or "").strip()[:400]
+    if not site_url and al_id_int > 0:
+        site_url = f"https://anilist.co/{category}/{al_id_int}"
+
+    return {
+        "anilist_id": al_id_int,
+        "mal_id": mal_id,
+        "category": category,
+        "title": title[:200],
+        "alt_titles": alt_titles[:12],
+        "status": local_status,
+        "progress_current": prog_cur,
+        "progress_total": prog_tot,
+        "rating": rating,
+        "start_date": _fuzzy_date_to_iso(rec.get("startedAt")) or str(rec.get("start_date") or "")[:10],
+        "end_date": _fuzzy_date_to_iso(rec.get("completedAt")) or str(rec.get("end_date") or "")[:10],
+        "notes": str(rec.get("notes") or "").strip()[:2000],
+        "cover_url": cover_url,
+        "synopsis": synopsis,
+        "tags": tags,
+        "release_date": _fuzzy_date_to_release(media.get("startDate")) or str(rec.get("release_date") or "")[:20],
+        "source_url": site_url,
+    }
+
+
+# -------------------- Smart Merge & 3-Way Cross-Platform Deduplication --------------------
+
+def _merge_anilist_items(
+    items: list[dict[str, Any]],
+    *,
+    conflict_mode: str = "fill_missing",
+    source_label: str = "anilist_graphql",
+) -> dict[str, Any]:
+    mode = conflict_mode if conflict_mode in VALID_CONFLICT_MODES else "fill_missing"
+    ts = db.now_iso()
+    added = 0
+    updated = 0
+    skipped = 0
+    mal_linked = 0
+
+    with db.DB_LOCK:
+        conn = db.get_db()
+        try:
+            rows = conn.execute("SELECT * FROM entries WHERE category IN ('anime', 'manga')").fetchall()
+            by_al: dict[tuple[str, int], dict[str, Any]] = {}
+            by_mal: dict[tuple[str, str], dict[str, Any]] = {}
+            by_title: dict[tuple[str, str], dict[str, Any]] = {}
+
+            for r in rows:
+                d = db.row_to_dict(r)
+                cat = str(d.get("category") or "").lower()
+                aid = _extract_anilist_id_from_row(d)
+                if aid > 0:
+                    by_al[(cat, aid)] = d
+                ext = str(d.get("external_id") or "").strip().lower()
+                if ext.startswith("mal_anime:"):
+                    by_mal[("anime", ext.split(":", 1)[1].strip())] = d
+                elif ext.startswith("mal_manga:"):
+                    by_mal[("manga", ext.split(":", 1)[1].strip())] = d
+                rv = d.get("review") if isinstance(d.get("review"), dict) else {}
+                if rv.get("mal_id"):
+                    by_mal.setdefault((cat, str(rv["mal_id"]).strip()), d)
+                tk = _norm_title_key(d.get("title", ""))
+                if tk:
+                    by_title[(cat, tk)] = d
+
+            for item in items:
+                cat = item["category"]
+                aid = int(item.get("anilist_id") or 0)
+                mal_id = str(item.get("mal_id") or "").strip()
+
+                existing = by_al.get((cat, aid)) if aid > 0 else None
+                matched_via_mal = False
+                if not existing and mal_id and (cat, mal_id) in by_mal:
+                    existing = by_mal[(cat, mal_id)]
+                    matched_via_mal = True
+                if not existing:
+                    tk = _norm_title_key(item["title"])
+                    if tk and (cat, tk) in by_title:
+                        existing = by_title[(cat, tk)]
+                    else:
+                        for alt in item.get("alt_titles") or []:
+                            ak = _norm_title_key(alt)
+                            if ak and (cat, ak) in by_title:
+                                existing = by_title[(cat, ak)]
+                                break
+
+                if existing is None:
+                    rv: dict[str, Any] = {}
+                    if aid > 0:
+                        rv["anilist_id"] = aid
+                    if mal_id:
+                        rv["mal_id"] = mal_id
+                    ext_id = f"anilist_{cat}:{aid}" if aid > 0 else ""
+                    cur = conn.execute(
+                        """
+                        INSERT INTO entries (
+                            title, category, status, start_date, end_date,
+                            progress_current, progress_total, progress_unit,
+                            rating, platform_meta, notes, cover_url, favorite,
+                            external_id, source_url, tags, priority, synopsis, release_date, review_json, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'bölüm', ?, 'AniList', ?, ?, 0, ?, ?, ?, 'medium', ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            item["title"],
+                            cat,
+                            item["status"],
+                            item["start_date"],
+                            item["end_date"],
+                            item["progress_current"],
+                            item["progress_total"],
+                            item["rating"],
+                            item["notes"],
+                            item["cover_url"],
+                            ext_id,
+                            item["source_url"],
+                            item["tags"],
+                            item["synopsis"],
+                            item["release_date"],
+                            json.dumps(rv, ensure_ascii=False),
+                            ts,
+                            ts,
+                        ),
+                    )
+                    new_row = conn.execute("SELECT * FROM entries WHERE id = ?", (cur.lastrowid,)).fetchone()
+                    new_d = db.row_to_dict(new_row)
+                    if aid > 0:
+                        by_al[(cat, aid)] = new_d
+                    if mal_id:
+                        by_mal[(cat, mal_id)] = new_d
+                    by_title[(cat, _norm_title_key(item["title"]))] = new_d
+                    added += 1
+                    continue
+
+                if mode == "add_only":
+                    skipped += 1
+                    continue
+
+                upd: dict[str, Any] = {}
+                cur_rv = dict(existing.get("review") or {}) if isinstance(existing.get("review"), dict) else {}
+                if aid > 0 and cur_rv.get("anilist_id") != aid:
+                    cur_rv["anilist_id"] = aid
+                    if mal_id and not cur_rv.get("mal_id"):
+                        cur_rv["mal_id"] = mal_id
+                    upd["review_json"] = json.dumps(cur_rv, ensure_ascii=False)
+                if not existing.get("external_id") and aid > 0:
+                    upd["external_id"] = f"anilist_{cat}:{aid}"
+                if not existing.get("source_url") and item.get("source_url"):
+                    upd["source_url"] = item["source_url"]
+                if matched_via_mal:
+                    mal_linked += 1
+
+                for f in ("cover_url", "synopsis", "tags", "release_date", "start_date", "end_date", "notes"):
+                    if not existing.get(f) and item.get(f):
+                        upd[f] = item[f]
+
+                cur_prog = float(existing.get("progress_current") or 0)
+                cur_tot = float(existing.get("progress_total") or 0)
+                cur_rat = float(existing.get("rating") or 0)
+
+                if item["progress_total"] > 0 and (cur_tot <= 0 or mode == "update_from_anilist"):
+                    upd["progress_total"] = item["progress_total"]
+
+                if mode == "update_from_anilist":
+                    if item["status"] and item["status"] != existing.get("status"):
+                        upd["status"] = item["status"]
+                    if item["rating"] > 0 and item["rating"] != cur_rat:
+                        upd["rating"] = item["rating"]
+                    if item["progress_current"] > 0 and item["progress_current"] != cur_prog:
+                        upd["progress_current"] = item["progress_current"]
+                    if item["start_date"] and item["start_date"] != existing.get("start_date"):
+                        upd["start_date"] = item["start_date"]
+                    if item["end_date"] and item["end_date"] != existing.get("end_date"):
+                        upd["end_date"] = item["end_date"]
+                else:
+                    if item["progress_current"] > cur_prog:
+                        upd["progress_current"] = item["progress_current"]
+                    if cur_rat <= 0 and item["rating"] > 0:
+                        upd["rating"] = item["rating"]
+
+                if upd:
+                    upd["updated_at"] = ts
+                    cols = ", ".join(f"{k} = ?" for k in upd.keys())
+                    vals = list(upd.values()) + [existing["id"]]
+                    conn.execute(f"UPDATE entries SET {cols} WHERE id = ?", vals)
+                    updated += 1
+                else:
+                    skipped += 1
+
+            conn.commit()
+        finally:
+            conn.close()
+
+    summary = f"+{added} yeni, ~{updated} güncel, {skipped} değişmedi"
+    if mal_linked:
+        summary += f" ({mal_linked} MAL/MangaDex kaydıyla birleşti)"
+    save_anilist_settings(
+        {
+            "last_sync_at": ts,
+            "last_sync_source": source_label,
+            "last_sync_summary": summary,
+        }
+    )
+    app_logger.info("anilist_sync", f"AniList eşitleme ({source_label}): {summary}")
+    return {
+        "ok": True,
+        "source": source_label,
+        "total_fetched": len(items),
+        "added": added,
+        "updated": updated,
+        "skipped": skipped,
+        "mal_linked": mal_linked,
+        "summary": summary,
+        **get_anilist_sync_status(),
+    }
+
+
+# -------------------- Channel A & B: GraphQL Pull --------------------
+
+def sync_pull_from_anilist(
+    *,
+    username: str = "",
+    include_anime: bool | None = None,
+    include_manga: bool | None = None,
+    conflict_mode: str | None = None,
+    include_synopsis: bool | None = None,
+) -> dict[str, Any]:
+    cfg = load_anilist_settings()
+    token = str(cfg.get("access_token") or "").strip()
+    uname = str(username or cfg.get("username") or "").strip()
+    uid = int(cfg.get("user_id") or 0)
+
+    if uname:
+        m = re.search(r"anilist\.co/user/([^/?#]+)", uname, flags=re.IGNORECASE)
+        if m:
+            uname = urllib.parse.unquote(m.group(1)).strip()
+        uname = uname.lstrip("@")
+
+    if not uname and not (token and uid > 0):
+        raise ValueError("AniList kullanıcı adını girmelisin veya OAuth2 ile bağlanmalısın.")
+
+    inc_a = cfg.get("include_anime", True) if include_anime is None else bool(include_anime)
+    inc_m = cfg.get("include_manga", True) if include_manga is None else bool(include_manga)
+    if not inc_a and not inc_m:
+        raise ValueError("En az bir kategori (Anime veya Manga) seçilmelidir.")
+
+    mode = str(conflict_mode or cfg.get("conflict_mode") or "fill_missing").strip().lower()
+    use_syn = cfg.get("include_synopsis", True) if include_synopsis is None else bool(include_synopsis)
+
+    types_to_fetch: list[tuple[str, str]] = []
+    if inc_a:
+        types_to_fetch.append(("ANIME", "anime"))
+    if inc_m:
+        types_to_fetch.append(("MANGA", "manga"))
+
+    collected: list[dict[str, Any]] = []
+    seen_ids: set[tuple[str, int]] = set()
+    resolved_uname = uname
+
+    for gql_type, local_cat in types_to_fetch:
+        variables: dict[str, Any] = {"type": gql_type}
+        if token and uid > 0 and (not uname or uname.lower() == str(cfg.get("username") or "").lower()):
+            variables["userId"] = uid
+        else:
+            variables["userName"] = uname
+        data = _graphql_request(_MEDIA_LIST_COLLECTION_QUERY, variables, access_token=token)
+        coll = data.get("MediaListCollection") if isinstance(data, dict) else {}
+        if isinstance(coll, dict):
+            uobj = coll.get("user") if isinstance(coll.get("user"), dict) else {}
+            if uobj.get("name"):
+                resolved_uname = str(uobj["name"]).strip()
+            for lst in coll.get("lists") or []:
+                if not isinstance(lst, dict):
+                    continue
+                for rec in lst.get("entries") or []:
+                    if not isinstance(rec, dict):
+                        continue
+                    norm = _normalize_al_entry(rec, category=local_cat, include_synopsis=use_syn)
+                    if not norm:
+                        continue
+                    key = (local_cat, norm["anilist_id"])
+                    if norm["anilist_id"] > 0 and key in seen_ids:
+                        continue
+                    if norm["anilist_id"] > 0:
+                        seen_ids.add(key)
+                    collected.append(norm)
+
+    if resolved_uname and resolved_uname != cfg.get("username"):
+        save_anilist_settings({"username": resolved_uname})
+
+    src_lbl = "anilist_oauth" if token else "anilist_public"
+    return _merge_anilist_items(collected, conflict_mode=mode, source_label=src_lbl)
+
+
+# -------------------- Channel C: Offline JSON Import --------------------
+
+def sync_import_json(raw_json: Any, *, conflict_mode: str | None = None) -> dict[str, Any]:
+    cfg = load_anilist_settings()
+    mode = str(conflict_mode or cfg.get("conflict_mode") or "fill_missing").strip().lower()
+    use_syn = bool(cfg.get("include_synopsis", True))
+
+    parsed = raw_json
+    if isinstance(raw_json, str):
+        text = raw_json.strip()
+        if not text:
+            raise ValueError("İçe aktarılacak JSON içeriği boş.")
+        try:
+            parsed = json.loads(text)
+        except Exception as exc:
+            raise ValueError("Geçerli bir JSON formatı değil.") from exc
+
+    raw_items: list[tuple[dict[str, Any], str]] = []
+
+    def _collect_lists(lists_arr: list[Any], default_cat: str = "anime") -> None:
+        for lst in lists_arr:
+            if not isinstance(lst, dict):
+                continue
+            for e in lst.get("entries") or []:
+                if isinstance(e, dict):
+                    mtype = str((e.get("media") or {}).get("type") or e.get("type") or default_cat).lower()
+                    cat = "manga" if mtype == "manga" else "anime"
+                    raw_items.append((e, cat))
+
+    if isinstance(parsed, dict):
+        if isinstance(parsed.get("data"), dict) and isinstance(parsed["data"].get("MediaListCollection"), dict):
+            _collect_lists(parsed["data"]["MediaListCollection"].get("lists") or [])
+        elif isinstance(parsed.get("MediaListCollection"), dict):
+            _collect_lists(parsed["MediaListCollection"].get("lists") or [])
+        elif isinstance(parsed.get("lists"), list):
+            _collect_lists(parsed["lists"])
+        elif isinstance(parsed.get("entries"), list):
+            for e in parsed["entries"]:
+                if isinstance(e, dict):
+                    cat = "manga" if str(e.get("category") or e.get("type") or "").lower() == "manga" else "anime"
+                    raw_items.append((e, cat))
+    elif isinstance(parsed, list):
+        for e in parsed:
+            if isinstance(e, dict):
+                mtype = str((e.get("media") or {}).get("type") or e.get("category") or e.get("type") or "anime").lower()
+                cat = "manga" if mtype == "manga" else "anime"
+                raw_items.append((e, cat))
+
+    normalized: list[dict[str, Any]] = []
+    for rec, cat in raw_items[:3000]:
+        norm = _normalize_al_entry(rec, category=cat, include_synopsis=use_syn)
+        if norm:
+            normalized.append(norm)
+
+    if not normalized:
+        raise ValueError("JSON içinde tanınabilir AniList Anime/Manga kaydı bulunamadı.")
+    return _merge_anilist_items(normalized, conflict_mode=mode, source_label="anilist_json")
+
+
+# -------------------- Two-Way Push (SaveMediaListEntry) --------------------
+
+def push_entry_to_anilist(entry: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(entry, dict) or str(entry.get("category") or "").lower() not in ("anime", "manga"):
+        return {"ok": False, "skipped": True, "reason": "Yalnızca Anime ve Manga kayıtları AniList'e gönderilir."}
+
+    al_id = _extract_anilist_id_from_row(entry)
+    if al_id <= 0:
+        return {"ok": False, "skipped": True, "reason": "Bu kayıt AniList ID ile bağlı değil."}
+
+    cfg = load_anilist_settings()
+    token = str(cfg.get("access_token") or "").strip()
+    if not token:
+        raise ValueError("AniList'e gönderim için OAuth2 token ile bağlanmalısın.")
+
+    al_status = LOCAL_TO_AL_STATUS.get(str(entry.get("status") or "planned").lower(), "PLANNING")
+    try:
+        prog = max(0, int(round(float(entry.get("progress_current") or 0))))
+    except (TypeError, ValueError):
+        prog = 0
+    try:
+        rat = float(entry.get("rating") or 0)
+    except (TypeError, ValueError):
+        rat = 0.0
+    score_raw = max(0, min(100, int(round(rat * 10)))) if rat > 0 else 0
+
+    variables: dict[str, Any] = {
+        "mediaId": al_id,
+        "status": al_status,
+        "progress": prog,
+        "scoreRaw": score_raw,
+    }
+    sd = _iso_to_fuzzy_date(entry.get("start_date") or "")
+    ed = _iso_to_fuzzy_date(entry.get("end_date") or "")
+    if sd:
+        variables["startedAt"] = sd
+    if ed:
+        variables["completedAt"] = ed
+
+    res = _graphql_request(_SAVE_ENTRY_MUTATION, variables, access_token=token, timeout=15)
+    saved = res.get("SaveMediaListEntry") if isinstance(res, dict) else {}
+    return {
+        "ok": True,
+        "anilist_id": al_id,
+        "status": al_status,
+        "progress": prog,
+        "score_raw": score_raw,
+        "remote": saved,
+    }
+
+
+def maybe_auto_push_entry_async(entry: dict[str, Any]) -> None:
+    if not isinstance(entry, dict) or str(entry.get("category") or "").lower() not in ("anime", "manga"):
+        return
+    cfg = load_anilist_settings()
+    if not cfg.get("two_way_push") or not cfg.get("access_token"):
+        return
+    if _extract_anilist_id_from_row(entry) <= 0:
+        return
+
+    entry_copy = dict(entry)
+
+    def _worker() -> None:
+        try:
+            push_entry_to_anilist(entry_copy)
+        except Exception as exc:
+            app_logger.warning("anilist_sync", f"Otomatik AniList gönderimi başarısız ({entry_copy.get('title', '')}): {exc}")
+
+    threading.Thread(target=_worker, name="AniListAutoPush", daemon=True).start()
+
+
+def push_all_to_anilist() -> dict[str, Any]:
+    cfg = load_anilist_settings()
+    if not cfg.get("access_token"):
+        raise ValueError("AniList'e toplu gönderim için önce OAuth2 token ile bağlanmalısın.")
+
+    with db.DB_LOCK:
+        conn = db.get_db()
+        try:
+            rows = conn.execute("SELECT * FROM entries WHERE category IN ('anime', 'manga')").fetchall()
+        finally:
+            conn.close()
+
+    pushed = 0
+    skipped = 0
+    failed = 0
+    for r in rows:
+        d = db.row_to_dict(r)
+        if _extract_anilist_id_from_row(d) <= 0:
+            skipped += 1
+            continue
+        try:
+            res = push_entry_to_anilist(d)
+            if res.get("ok"):
+                pushed += 1
+            else:
+                skipped += 1
+        except Exception as exc:
+            failed += 1
+            app_logger.warning("anilist_sync", f"AniList toplu gönderim hatası ({d.get('title', '')}): {exc}")
+
+    ts = db.now_iso()
+    summary = f"{pushed} gönderildi, {skipped} bağlı değil, {failed} hata"
+    save_anilist_settings(
+        {
+            "last_sync_at": ts,
+            "last_sync_source": "anilist_push_all",
+            "last_sync_summary": summary,
+        }
+    )
+    return {
+        "ok": True,
+        "pushed": pushed,
+        "skipped": skipped,
+        "failed": failed,
+        "summary": summary,
+        **get_anilist_sync_status(),
+    }

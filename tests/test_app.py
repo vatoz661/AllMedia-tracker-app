@@ -12,6 +12,7 @@ import gzip
 import json
 import shutil
 import struct
+import sys
 import tempfile
 import threading
 import unittest
@@ -60,6 +61,8 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
         config.DB_PATH = config.DATA_DIR / "media_tracker.db"
         db.init_db()
         from backend import logger as app_logger, media_utils
+        cls._orig_sys_excepthook = sys.excepthook
+        cls._orig_thread_excepthook = getattr(threading, "excepthook", None)
         app_logger.init_logging()
         cls._orig_allow_local_imgs = media_utils.ALLOW_LOCAL_IMAGE_URLS_FOR_TEST
         media_utils.ALLOW_LOCAL_IMAGE_URLS_FOR_TEST = True
@@ -77,6 +80,9 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
         media_utils.ALLOW_LOCAL_IMAGE_URLS_FOR_TEST = cls._orig_allow_local_imgs
         plugins.unload_all_plugins()
         app_logger.close_logger()
+        sys.excepthook = cls._orig_sys_excepthook
+        if cls._orig_thread_excepthook is not None and hasattr(threading, "excepthook"):
+            threading.excepthook = cls._orig_thread_excepthook
         cls.httpd.shutdown()
         cls.httpd.server_close()
         (
@@ -4042,6 +4048,12 @@ class MedyaGunluguEndToEndTests(unittest.TestCase):
         self.assertIn("export function html(", ui_js)
         self.assertIn("export function EmptyState(", ui_js)
         self.assertIn('"i",', i18n_js)
+        for js_fp in sorted((config.STATIC_DIR / "js").glob("*.js")):
+            js_src = js_fp.read_text(encoding="utf-8")
+            self.assertIsNone(
+                re.search(r"textContent\s*=\s*[^;]{0,240}<i\b", js_src, re.S),
+                f"{js_fp.name} assigns raw <i> tag to textContent instead of innerHTML",
+            )
 
     def test_39_responsive_table_and_layout_contract(self) -> None:
         from backend import template_engine
@@ -4328,6 +4340,538 @@ def on_load(ctx):
         self.assertIn("registerNavPage", guide)
         self.assertIn("entry_before_save", guide)
         self.assertIn("@supports not selector(::-webkit-scrollbar)", guide)
+
+    def test_42_mangadex_sync_oauth_dedup_read_markers_and_redaction(self) -> None:
+        from backend import logger as app_logger, template_engine
+        from backend.services import mangadex_sync
+
+        md_berserk = "801513ba-a712-498c-8f57-cae55b38cc92"
+        md_vagabond = "d1a9fdeb-f713-407f-960c-8326b586e6fd"
+        md_list_uuid = "11111111-2222-3333-4444-555555555555"
+        md_list_manga = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        ch_read_uuid = "99999999-8888-7777-6666-555555555555"
+
+        mock_state: dict = {"requests": [], "pushes": [], "refresh_calls": 0}
+
+        class MockMangaDexHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def _send_json(self, obj, code=200):
+                raw = json.dumps(obj).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length).decode("utf-8", errors="replace")
+                ua = self.headers.get("User-Agent", "")
+                mock_state["requests"].append(("POST", self.path, ua))
+
+                if self.path == "/token":
+                    qs = dict(urllib.parse.parse_qsl(raw))
+                    if qs.get("grant_type") == "password":
+                        if qs.get("password") != "super-secret-pass":
+                            self._send_json({"error": "invalid_grant"}, 401)
+                            return
+                        mock_state["last_pw_scope"] = qs.get("scope", "")
+                        self._send_json({
+                            "access_token": "md_access_tok_1",
+                            "refresh_token": "md_refresh_tok_1",
+                            "expires_in": 900,
+                        })
+                        return
+                    if qs.get("grant_type") == "refresh_token":
+                        mock_state["refresh_calls"] += 1
+                        self._send_json({
+                            "access_token": "md_access_tok_2",
+                            "refresh_token": "md_refresh_tok_2",
+                            "expires_in": 900,
+                        })
+                        return
+
+                if self.path.startswith("/manga/") and self.path.endswith("/status"):
+                    mid = self.path.split("/")[2]
+                    mock_state["pushes"].append(("status", mid, json.loads(raw)))
+                    self._send_json({"result": "ok"})
+                    return
+                if self.path.startswith("/rating/"):
+                    mid = self.path.split("/")[2]
+                    mock_state["pushes"].append(("rating", mid, json.loads(raw)))
+                    self._send_json({"result": "ok"})
+                    return
+                self._send_json({"error": "not found"}, 404)
+
+            def do_GET(self):
+                parsed = urllib.parse.urlparse(self.path)
+                ua = self.headers.get("User-Agent", "")
+                mock_state["requests"].append(("GET", parsed.path, ua))
+
+                if parsed.path == "/user/me":
+                    self._send_json({"data": {"id": "user-uuid-1", "attributes": {"username": "GutsReader"}}})
+                    return
+                if parsed.path == "/manga/status":
+                    self._send_json({
+                        "result": "ok",
+                        "statuses": {md_berserk: "reading", md_vagabond: "completed"},
+                    })
+                    return
+                if parsed.path == "/rating":
+                    self._send_json({
+                        "result": "ok",
+                        "ratings": {md_berserk: {"rating": 10}, md_vagabond: {"rating": 9}},
+                    })
+                    return
+                if parsed.path == "/manga/read":
+                    self._send_json({"result": "ok", "data": {md_berserk: [ch_read_uuid]}})
+                    return
+                if parsed.path == f"/manga/{md_berserk}/aggregate":
+                    self._send_json({
+                        "result": "ok",
+                        "volumes": {
+                            "42": {"chapters": {"374": {"chapter": "374", "id": ch_read_uuid, "others": []}}}
+                        },
+                    })
+                    return
+                if parsed.path == "/manga":
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    want = set(qs.get("ids[]", []))
+                    catalog = {
+                        md_berserk: {
+                            "id": md_berserk,
+                            "attributes": {
+                                "title": {"en": "Berserk"},
+                                "altTitles": [{"ja-ro": "Beruseruku"}],
+                                "description": {"en": "**Dark fantasy** classic [wiki](https://example.com)"},
+                                "year": 1989,
+                                "lastChapter": "376",
+                                "links": {"mal": "2"},
+                                "tags": [{"attributes": {"group": "genre", "name": {"en": "Action"}}}],
+                            },
+                            "relationships": [
+                                {"type": "cover_art", "attributes": {"fileName": "berserk.jpg"}},
+                                {"type": "author", "attributes": {"name": "Kentaro Miura"}},
+                            ],
+                        },
+                        md_vagabond: {
+                            "id": md_vagabond,
+                            "attributes": {
+                                "title": {"en": "Vagabond"},
+                                "altTitles": [],
+                                "description": {"en": "Samurai journey."},
+                                "year": 1998,
+                                "lastChapter": "327",
+                                "links": {"mal": "656"},
+                                "tags": [{"attributes": {"group": "genre", "name": {"en": "Historical"}}}],
+                            },
+                            "relationships": [
+                                {"type": "cover_art", "attributes": {"fileName": "vagabond.jpg"}},
+                                {"type": "author", "attributes": {"name": "Takehiko Inoue"}},
+                            ],
+                        },
+                        md_list_manga: {
+                            "id": md_list_manga,
+                            "attributes": {
+                                "title": {"en": "Vinland Saga"},
+                                "altTitles": [],
+                                "description": {"en": "Viking epic."},
+                                "year": 2005,
+                                "lastChapter": "215",
+                                "links": {},
+                                "tags": [],
+                            },
+                            "relationships": [
+                                {"type": "cover_art", "attributes": {"fileName": "vinland.jpg"}},
+                            ],
+                        },
+                    }
+                    self._send_json({"data": [catalog[i] for i in want if i in catalog]})
+                    return
+                if parsed.path == f"/list/{md_list_uuid}":
+                    self._send_json({
+                        "data": {
+                            "id": md_list_uuid,
+                            "attributes": {"name": "Must Read Seinen", "visibility": "public"},
+                            "relationships": [{"type": "manga", "id": md_list_manga}],
+                        }
+                    })
+                    return
+                self._send_json({"error": "not found"}, 404)
+
+        mock_srv = ThreadingHTTPServer(("127.0.0.1", 0), MockMangaDexHandler)
+        mock_port = mock_srv.server_address[1]
+        mock_thread = threading.Thread(target=mock_srv.serve_forever, daemon=True)
+        mock_thread.start()
+
+        orig_api = mangadex_sync.MANGADEX_API_BASE
+        orig_auth = mangadex_sync.MANGADEX_AUTH_TOKEN_URL
+        created_ids: list[int] = []
+        try:
+            mangadex_sync.MANGADEX_API_BASE = f"http://127.0.0.1:{mock_port}"
+            mangadex_sync.MANGADEX_AUTH_TOKEN_URL = f"http://127.0.0.1:{mock_port}/token"
+
+            # Pre-seed an existing MAL-linked Berserk manga to verify MAL cross-dedup!
+            st_seed, _, raw_seed = self.req(
+                "POST",
+                "/api/entries",
+                {
+                    "title": "Berserk (MAL)",
+                    "category": "manga",
+                    "status": "in_progress",
+                    "progress_current": 120,
+                    "external_id": "mal_manga:2",
+                },
+            )
+            self.assertEqual(st_seed, 201)
+            mal_berserk_id = json.loads(raw_seed)["entry"]["id"]
+            created_ids.append(mal_berserk_id)
+
+            # 1. Connect Personal Client -> password is NOT stored anywhere in DB
+            st_c, _, raw_c = self.req(
+                "POST",
+                "/api/sync/mangadex/connect",
+                {
+                    "client_id": "personal-client-test123456",
+                    "client_secret": "md-super-secret-value",
+                    "username": "GutsReader",
+                    "password": "super-secret-pass",
+                },
+            )
+            self.assertEqual(st_c, 200)
+            c_data = json.loads(raw_c)
+            self.assertTrue(c_data["settings"]["connected"])
+            self.assertEqual(c_data["settings"]["username"], "GutsReader")
+            raw_c_text = raw_c.decode("utf-8")
+            self.assertNotIn("super-secret-pass", raw_c_text)
+            self.assertNotIn("md-super-secret-value", raw_c_text)
+            raw_db_cfg = mangadex_sync.load_mangadex_settings()
+            self.assertNotIn("password", raw_db_cfg)
+            self.assertNotIn("super-secret-pass", json.dumps(raw_db_cfg))
+
+            # Verify custom User-Agent and openid scope were sent + JWT sub guard works
+            self.assertTrue(any("MedyaGunlugu/" in ua for _, _, ua in mock_state["requests"]))
+            self.assertIn("openid", mock_state.get("last_pw_scope", ""))
+            bad_jwt = "eyJhbGciOiJSUzI1NiJ9." + base64.urlsafe_b64encode(b'{"scope":"groups profile email"}').decode().rstrip("=") + ".sig"
+            good_jwt = "eyJhbGciOiJSUzI1NiJ9." + base64.urlsafe_b64encode(f'{{"sub":"{md_berserk}"}}'.encode()).decode().rstrip("=") + ".sig"
+            self.assertTrue(mangadex_sync._token_missing_valid_sub(bad_jwt))
+            self.assertFalse(mangadex_sync._token_missing_valid_sub(good_jwt))
+
+            # 2. Force expired token and verify automatic refresh_token flow via /test
+            mangadex_sync.save_mangadex_settings({"token_expires_at": 1})
+            st_t, _, raw_t = self.req("POST", "/api/sync/mangadex/test", {})
+            self.assertEqual(st_t, 200)
+            self.assertEqual(json.loads(raw_t)["username"], "GutsReader")
+            self.assertGreaterEqual(mock_state["refresh_calls"], 1)
+
+            # 3. Pull from MangaDex API v5 -> merges Berserk via links.mal=2, adds Vagabond, computes read chapter 374
+            st_p, _, raw_p = self.req("POST", "/api/sync/mangadex/pull", {"conflict_mode": "fill_missing"})
+            self.assertEqual(st_p, 200)
+            p_data = json.loads(raw_p)
+            self.assertEqual(p_data["added"], 1)
+            self.assertEqual(p_data["updated"], 1)
+            self.assertEqual(p_data["mal_linked"], 1)
+
+            _, _, ent_list_raw = self.req("GET", "/api/entries")
+            entries_by_title = {e["title"]: e for e in json.loads(ent_list_raw)["entries"]}
+            berserk_after = entries_by_title["Berserk (MAL)"]
+            self.assertEqual(berserk_after["external_id"], "mal_manga:2")  # MAL ID preserved!
+            self.assertEqual(berserk_after["review"]["mangadex_id"], md_berserk)
+            self.assertEqual(berserk_after["progress_current"], 374)  # Read Markers + aggregate!
+            self.assertEqual(berserk_after["rating"], 10)
+            self.assertIn(".512.jpg", berserk_after["cover_url"])
+
+            vagabond = entries_by_title["Vagabond"]
+            created_ids.append(vagabond["id"])
+            self.assertEqual(vagabond["external_id"], f"mangadex:{md_vagabond}")
+            self.assertEqual(vagabond["status"], "completed")
+            self.assertEqual(vagabond["rating"], 9)
+
+            # 4. Two-way Push All -> sends status & rating to MangaDex API
+            st_push, _, raw_push = self.req("POST", "/api/sync/mangadex/push-all", {})
+            self.assertEqual(st_push, 200)
+            self.assertGreaterEqual(json.loads(raw_push)["pushed"], 2)
+            self.assertTrue(any(k == "status" and mid == md_berserk for k, mid, _ in mock_state["pushes"]))
+            self.assertTrue(any(k == "rating" and mid == md_vagabond for k, mid, _ in mock_state["pushes"]))
+
+            # 5. Public MDList pull (no login needed) + Offline JSON import
+            st_l, _, raw_l = self.req("POST", "/api/sync/mangadex/pull-list", {"url": f"https://mangadex.org/list/{md_list_uuid}/must-read"})
+            self.assertEqual(st_l, 200)
+            self.assertEqual(json.loads(raw_l)["list_name"], "Must Read Seinen")
+            self.assertEqual(json.loads(raw_l)["added"], 1)
+
+            st_j, _, raw_j = self.req(
+                "POST",
+                "/api/sync/mangadex/import-json",
+                {"json_text": json.dumps([{"title": "Kingdom Offline MD", "status": "reading", "chapter": 780, "rating": 9.5}])},
+            )
+            self.assertEqual(st_j, 200)
+            self.assertEqual(json.loads(raw_j)["added"], 1)
+
+            # 6. Backup export & logger redaction hide all MangaDex secrets
+            _, _, ex_raw = self.req("GET", "/api/export")
+            ex_text = ex_raw.decode("utf-8")
+            self.assertNotIn("personal-client-test123456", ex_text)
+            self.assertNotIn("md-super-secret-value", ex_text)
+            self.assertNotIn("md_access_tok", ex_text)
+            self.assertNotIn("md_refresh_tok", ex_text)
+            redacted = app_logger.redact_secrets("client_id=personal-client-test123456&client_secret=md-super-secret-value")
+            self.assertNotIn("test123456", redacted)
+            self.assertNotIn("md-super-secret-value", redacted)
+
+            # 7. Rendered template includes MangaDex Sync Hub tab & controls
+            rendered = template_engine.render_page("index.html")
+            for dom_id in ("settings-pane-mangadex", "btnMdConnect", "btnMdPull", "btnMdPullList", "btnMdImportJson"):
+                self.assertIn(f'id="{dom_id}"', rendered)
+        finally:
+            mangadex_sync.MANGADEX_API_BASE = orig_api
+            mangadex_sync.MANGADEX_AUTH_TOKEN_URL = orig_auth
+            mock_srv.shutdown()
+            mock_srv.server_close()
+            self.req("POST", "/api/sync/mangadex/disconnect", {"clear_credentials": True})
+            _, _, cleanup_raw = self.req("GET", "/api/entries")
+            for item in json.loads(cleanup_raw).get("entries", []):
+                if item.get("title") in ("Berserk (MAL)", "Vagabond", "Vinland Saga", "Kingdom Offline MD"):
+                    self.req("DELETE", f"/api/entries/{item['id']}")
+
+    def test_43_anilist_sync_graphql_pull_oauth_push_dedup_and_redaction(self) -> None:
+        from backend import template_engine
+        from backend.services import anilist_sync
+
+        mock_state: dict = {"queries": [], "mutations": []}
+
+        class MockAniListHandler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def _send_json(self, obj, code=200):
+                raw = json.dumps(obj).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8", errors="replace"))
+                q = str(body.get("query") or "")
+                v = body.get("variables") or {}
+                auth = self.headers.get("Authorization", "")
+                mock_state["queries"].append((q[:40], v, auth))
+
+                if "Viewer" in q:
+                    if auth != "Bearer al_secret_token_1year_xyz":
+                        self._send_json({"errors": [{"message": "Invalid token"}]}, 400)
+                        return
+                    self._send_json({
+                        "data": {
+                            "Viewer": {
+                                "id": 77701,
+                                "name": "AniListTester",
+                                "mediaListOptions": {"scoreFormat": "POINT_100"},
+                            }
+                        }
+                    })
+                    return
+
+                if "SaveMediaListEntry" in q:
+                    if auth != "Bearer al_secret_token_1year_xyz":
+                        self._send_json({"errors": [{"message": "Invalid token"}]}, 401)
+                        return
+                    mock_state["mutations"].append(v)
+                    self._send_json({
+                        "data": {
+                            "SaveMediaListEntry": {
+                                "id": 9001,
+                                "mediaId": v.get("mediaId"),
+                                "status": v.get("status"),
+                                "progress": v.get("progress"),
+                                "score": (v.get("scoreRaw") or 0) / 10.0,
+                            }
+                        }
+                    })
+                    return
+
+                if "MediaListCollection" in q:
+                    mtype = v.get("type")
+                    if mtype == "ANIME":
+                        self._send_json({
+                            "data": {
+                                "MediaListCollection": {
+                                    "user": {"id": 77701, "name": "AniListTester"},
+                                    "lists": [{
+                                        "name": "Completed",
+                                        "isCustomList": False,
+                                        "entries": [{
+                                            "id": 101,
+                                            "mediaId": 154587,
+                                            "status": "COMPLETED",
+                                            "progress": 28,
+                                            "score": 9.5,
+                                            "notes": "Masterpiece",
+                                            "startedAt": {"year": 2024, "month": 1, "day": 10},
+                                            "completedAt": {"year": 2024, "month": 3, "day": 22},
+                                            "media": {
+                                                "id": 154587,
+                                                "idMal": 52991,
+                                                "type": "ANIME",
+                                                "title": {"english": "Frieren: Beyond Journey's End", "romaji": "Sousou no Frieren", "native": ""},
+                                                "synonyms": [],
+                                                "episodes": 28,
+                                                "startDate": {"year": 2023, "month": 9, "day": 29},
+                                                "genres": ["Adventure", "Drama", "Fantasy"],
+                                                "description": "An elf mage reflects.<br><b>Emotional journey.</b>",
+                                                "coverImage": {"extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/frieren.jpg"},
+                                                "siteUrl": "https://anilist.co/anime/154587",
+                                            },
+                                        }],
+                                    }],
+                                }
+                            }
+                        })
+                        return
+                    if mtype == "MANGA":
+                        self._send_json({
+                            "data": {
+                                "MediaListCollection": {
+                                    "user": {"id": 77701, "name": "AniListTester"},
+                                    "lists": [{
+                                        "name": "Reading",
+                                        "isCustomList": False,
+                                        "entries": [{
+                                            "id": 202,
+                                            "mediaId": 30001,
+                                            "status": "CURRENT",
+                                            "progress": 88,
+                                            "score": 9.0,
+                                            "notes": "",
+                                            "startedAt": {"year": 2025, "month": 5, "day": 1},
+                                            "completedAt": {"year": None, "month": None, "day": None},
+                                            "media": {
+                                                "id": 30001,
+                                                "idMal": 1,
+                                                "type": "MANGA",
+                                                "title": {"english": "Monster AL", "romaji": "Monster AL", "native": ""},
+                                                "synonyms": [],
+                                                "chapters": 162,
+                                                "startDate": {"year": 1994, "month": 12, "day": 5},
+                                                "genres": ["Mystery", "Psychological"],
+                                                "description": "Dr. Tenma story.",
+                                                "coverImage": {"extraLarge": "https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/monster.jpg"},
+                                                "siteUrl": "https://anilist.co/manga/30001",
+                                            },
+                                        }],
+                                    }],
+                                }
+                            }
+                        })
+                        return
+                self._send_json({"errors": [{"message": "Unknown query"}]}, 400)
+
+        mock_srv = ThreadingHTTPServer(("127.0.0.1", 0), MockAniListHandler)
+        mock_port = mock_srv.server_address[1]
+        threading.Thread(target=mock_srv.serve_forever, daemon=True).start()
+
+        orig_url = anilist_sync.ANILIST_GRAPHQL_URL
+        try:
+            anilist_sync.ANILIST_GRAPHQL_URL = f"http://127.0.0.1:{mock_port}/graphql"
+
+            # Pre-seed an existing MAL anime entry to verify idMal cross-platform deduplication
+            st_seed, _, _ = self.req(
+                "POST",
+                "/api/entries",
+                {
+                    "title": "Frieren (MAL Seed)",
+                    "category": "anime",
+                    "status": "in_progress",
+                    "progress_current": 12,
+                    "external_id": "mal_anime:52991",
+                },
+            )
+            self.assertEqual(st_seed, 201)
+
+            # 1. Public Pull by username (NO login / NO API key needed!)
+            st_p, _, raw_p = self.req(
+                "POST",
+                "/api/sync/anilist/pull",
+                {"username": "https://anilist.co/user/AniListTester/", "include_anime": True, "include_manga": True, "conflict_mode": "fill_missing"},
+            )
+            self.assertEqual(st_p, 200)
+            p_data = json.loads(raw_p)
+            self.assertEqual(p_data["added"], 1)
+            self.assertEqual(p_data["updated"], 1)
+            self.assertEqual(p_data["mal_linked"], 1)
+
+            _, _, all_raw = self.req("GET", "/api/entries")
+            by_title = {e["title"]: e for e in json.loads(all_raw)["entries"]}
+            frieren = by_title["Frieren (MAL Seed)"]
+            self.assertEqual(frieren["external_id"], "mal_anime:52991")  # MAL ID preserved!
+            self.assertEqual(frieren["review"]["anilist_id"], 154587)
+            self.assertEqual(frieren["progress_current"], 28)
+            self.assertEqual(frieren["rating"], 9.5)
+            self.assertEqual(frieren["start_date"], "2024-01-10")
+            self.assertEqual(frieren["end_date"], "2024-03-22")
+            self.assertNotIn("<b>", frieren["synopsis"])
+
+            monster = by_title["Monster AL"]
+            self.assertEqual(monster["external_id"], "anilist_manga:30001")
+            self.assertEqual(monster["category"], "manga")
+            self.assertEqual(monster["progress_current"], 88)
+            self.assertEqual(monster["progress_total"], 162)
+
+            # 2. Connect 1-year OAuth2 token (also supports pasting full #access_token=... fragment)
+            st_c, _, raw_c = self.req(
+                "POST",
+                "/api/sync/anilist/connect",
+                {"client_id": "99887", "access_token": "https://anilist.co/api/v2/oauth/pin#access_token=al_secret_token_1year_xyz&token_type=Bearer"},
+            )
+            self.assertEqual(st_c, 200)
+            self.assertTrue(json.loads(raw_c)["settings"]["connected"])
+            self.assertNotIn("al_secret_token_1year_xyz", raw_c.decode("utf-8"))
+
+            # 3. Test OAuth2 connection + Two-way Push All (verifies scoreRaw = round(rating*10))
+            st_t, _, raw_t = self.req("POST", "/api/sync/anilist/test", {})
+            self.assertEqual(st_t, 200)
+            self.assertEqual(json.loads(raw_t)["username"], "AniListTester")
+
+            st_push, _, raw_push = self.req("POST", "/api/sync/anilist/push-all", {})
+            self.assertEqual(st_push, 200)
+            self.assertGreaterEqual(json.loads(raw_push)["pushed"], 2)
+            muts_by_id = {m["mediaId"]: m for m in mock_state["mutations"]}
+            self.assertEqual(muts_by_id[154587]["scoreRaw"], 95)
+            self.assertEqual(muts_by_id[30001]["progress"], 88)
+
+            # 4. Offline JSON import
+            st_j, _, raw_j = self.req(
+                "POST",
+                "/api/sync/anilist/import-json",
+                {"json_text": json.dumps([{"title": "Steins;Gate AL Offline", "category": "anime", "status": "COMPLETED", "progress": 24, "score": 9.8}])},
+            )
+            self.assertEqual(st_j, 200)
+            self.assertEqual(json.loads(raw_j)["added"], 1)
+
+            # 5. Backup export redaction hides AniList access_token and client_id
+            _, _, ex_raw = self.req("GET", "/api/export")
+            ex_text = ex_raw.decode("utf-8")
+            self.assertNotIn("al_secret_token_1year_xyz", ex_text)
+            self.assertNotIn('"client_id": "99887"', ex_text)
+
+            # 6. Rendered template includes AniList Sync Hub tab & controls
+            rendered = template_engine.render_page("index.html")
+            for dom_id in ("settings-pane-anilist", "btnAlPull", "btnAlConnect", "btnAlPushAll", "btnAlImportJson"):
+                self.assertIn(f'id="{dom_id}"', rendered)
+        finally:
+            anilist_sync.ANILIST_GRAPHQL_URL = orig_url
+            mock_srv.shutdown()
+            mock_srv.server_close()
+            self.req("POST", "/api/sync/anilist/disconnect", {"clear_client_id": True})
+            _, _, cleanup_raw = self.req("GET", "/api/entries")
+            for item in json.loads(cleanup_raw).get("entries", []):
+                if item.get("title") in ("Frieren (MAL Seed)", "Monster AL", "Steins;Gate AL Offline"):
+                    self.req("DELETE", f"/api/entries/{item['id']}")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
               <div class="settings-pane-head">
                 <div>
                   <h2><i>sync</i> Senkronizasyon Merkezi</h2>
-                  <p class="panel-sub">MyAnimeList (Anime &amp; Manga) ve HowLongToBeat (Oyunlar) hesaplarını tek çatı altında yönet</p>
+                  <p class="panel-sub">MyAnimeList, AniList (Anime &amp; Manga), HowLongToBeat (Oyunlar) ve MangaDex (Manga) hesaplarını tek çatı altında yönet</p>
                 </div>
               </div>
 
@@ -17,6 +17,19 @@
                   </span>
                   <span class="mal-meta-pill" id="malStatusBadge">Hazır</span>
                 </button>
+                <button type="button" class="sync-subtab-btn" data-sync-subtab="anilist" role="tab">
+                  <span class="sync-subtab-left">
+                    <i>hub</i>
+                    <span>
+                      <strong>AniList</strong>
+                      <small>Anime &amp; Manga · GraphQL v2</small>
+                    </span>
+                  </span>
+                  <span class="sync-subtab-right">
+                    <span class="snav-badge snav-badge-ok" id="navBadgeAl" style="display:none">0</span>
+                    <span class="mal-meta-pill" id="alStatusBadge">Hazır</span>
+                  </span>
+                </button>
                 <button type="button" class="sync-subtab-btn" data-sync-subtab="hltb" role="tab">
                   <span class="sync-subtab-left">
                     <i>timer</i>
@@ -28,6 +41,19 @@
                   <span class="sync-subtab-right">
                     <span class="snav-badge snav-badge-ok" id="navBadgeHltb" style="display:none">0</span>
                     <span class="mal-meta-pill" id="hltbStatusBadge">Hazır</span>
+                  </span>
+                </button>
+                <button type="button" class="sync-subtab-btn" data-sync-subtab="mangadex" role="tab">
+                  <span class="sync-subtab-left">
+                    <i>comic_bubble</i>
+                    <span>
+                      <strong>MangaDex</strong>
+                      <small>Manga · API v5 &amp; MDList</small>
+                    </span>
+                  </span>
+                  <span class="sync-subtab-right">
+                    <span class="snav-badge snav-badge-ok" id="navBadgeMd" style="display:none">0</span>
+                    <span class="mal-meta-pill" id="mdStatusBadge">Hazır</span>
                   </span>
                 </button>
               </div>
@@ -216,6 +242,242 @@
                 </div>
 
                 <div class="mal-result-banner" id="hltbSyncResult" style="display:none"></div>
+              </div>
+              </div>
+
+              <!-- SUB-PANE 1C: MANGADEX (MANGA API v5, PUBLIC MDLIST & OFFLINE JSON) -->
+              <div class="sync-subpane" id="settings-pane-mangadex" data-sync-subpane="mangadex">
+              <div class="settings-stack">
+                <div class="panel mal-sync-panel">
+                  <div class="mal-api-box">
+                    <div class="mal-api-head">
+                      <h3><i>comic_bubble</i> Resmi MangaDex Bağlantısı <small style="color:var(--text-dim);font-weight:500">(API v5 · Personal Client OAuth2)</small></h3>
+                      <span class="mal-api-mode-tag" id="mdModeTag">Bağlı Değil</span>
+                    </div>
+                    <p class="panel-sub" style="margin-bottom:10px">
+                      Yalnızca <strong>Manga</strong> kategorisini eşitler; mevcut MyAnimeList mangalarınla <code>links.mal</code> üzerinden otomatik eşleşip çift kayıt oluşturmaz. Şifren asla kaydedilmez.
+                    </p>
+
+                    <div class="mal-mihon-bar" id="mdConnectedBar" style="display:none">
+                      <div class="mal-mihon-primary">
+                        <span class="mal-connected-chip" id="mdConnectedChip"></span>
+                        <button type="button" class="btn-primary btn-sm" id="btnMdPull"><i>sync</i> MangaDex'ten Çek</button>
+                        <button type="button" class="btn-secondary btn-sm" id="btnMdPushAll"><i>upload</i> Tümünü Gönder</button>
+                        <button type="button" class="btn-ghost btn-sm" id="btnMdTest"><i>science</i> Test Et</button>
+                      </div>
+                      <div class="mal-mihon-secondary">
+                        <button type="button" class="btn-danger-outline btn-xs" id="btnMdDisconnect"><i>link_off</i> Bağlantıyı Kes</button>
+                      </div>
+                    </div>
+
+                    <div id="mdConnectFormWrap">
+                      <div class="form-row-2">
+                        <div class="form-group">
+                          <label for="mdClientId">Personal Client ID</label>
+                          <input type="password" id="mdClientId" class="text-input text-sm" placeholder="personal-client-..." autocomplete="off" />
+                        </div>
+                        <div class="form-group">
+                          <label for="mdClientSecret">Personal Client Secret</label>
+                          <input type="password" id="mdClientSecret" class="text-input text-sm" placeholder="Client Secret..." autocomplete="off" />
+                        </div>
+                      </div>
+                      <div class="form-row-2" style="margin-top:8px">
+                        <div class="form-group">
+                          <label for="mdUsername">MangaDex Kullanıcı Adı</label>
+                          <input type="text" id="mdUsername" class="text-input text-sm" placeholder="Kullanıcı adın..." autocomplete="off" />
+                        </div>
+                        <div class="form-group">
+                          <label for="mdPassword">MangaDex Şifresi <small style="color:var(--text-dim)">(tek seferlik, kaydedilmez)</small></label>
+                          <input type="password" id="mdPassword" class="text-input text-sm" placeholder="Sadece 30 günlük token almak için..." autocomplete="off" />
+                        </div>
+                      </div>
+                      <div class="settings-actions" style="margin-top:10px">
+                        <button type="button" class="btn-primary btn-sm" id="btnMdConnect"><i>link</i> MangaDex'e Bağlan</button>
+                        <button type="button" class="btn-ghost btn-sm" id="btnOpenMdApiSettings"><i>open_in_new</i> API Clients Sayfası</button>
+                      </div>
+                    </div>
+
+                    <div class="mal-setup-hint" style="margin-top:10px">
+                      <div class="mal-setup-hint-text">
+                        <strong><i>lightbulb</i> 30 Saniyelik Personal Client Kurulumu:</strong>
+                        MangaDex'te <strong>Settings → API Clients → Create Personal Client</strong> ile bir istemci oluşturup Client ID ve Secret'ı buraya yapıştır. İlk girişte alınan 30 günlük yenileme belirteci ile şifre girmeden eşitlenir.
+                      </div>
+                    </div>
+
+                    <div class="form-row-2" style="margin-top:12px">
+                      <div class="form-group">
+                        <label for="mdConflictMode">Mevcut Mangalarla Çakışma Kuralı</label>
+                        <select id="mdConflictMode" class="select-input text-sm">
+                          <option value="fill_missing">Eksikleri Tamamla (Önerilen — yerel puan &amp; notu koru)</option>
+                          <option value="update_from_mangadex">MangaDex'ten Güncelle (durum, bölüm &amp; puanı al)</option>
+                          <option value="add_only">Sadece Yenileri Ekle</option>
+                        </select>
+                      </div>
+                      <div class="form-group" style="display:flex;align-items:flex-end">
+                        <button type="button" class="btn-secondary btn-sm" id="btnSaveMdSettings"><i>save</i> Tercihleri Kaydet</button>
+                      </div>
+                    </div>
+
+                    <div class="mal-api-opts" style="margin-top:10px">
+                      <label class="w-inline-check" title="Bağlıyken Manga durum veya puan değişince anında MangaDex'e gönderir"><input type="checkbox" id="mdTwoWayPush" /> <span><i>bolt</i> Manga değişikliklerini anında MangaDex'e gönder (2 Yönlü)</span></label>
+                      <label class="w-inline-check" title="Okunan chapter işaretlerinden en yüksek okunan bölüm sayısını hesaplar"><input type="checkbox" id="mdIncludeReadMarkers" checked /> <span><i>bookmark_added</i> Okunan bölüm sayısını hesapla (Read Markers)</span></label>
+                      <label class="w-inline-check"><input type="checkbox" id="mdIncludeSynopsis" checked /> <span><i>menu_book</i> Hikaye özetlerini çek</span></label>
+                      <label class="w-inline-check"><input type="checkbox" id="mdIncludeNsfw" /> <span><i>visibility</i> +18 (Pornographic) içerikleri de dahil et</span></label>
+                      <label class="w-inline-check"><input type="checkbox" id="mdAutoStart" /> <span><i>sync</i> Açılışta otomatik eşitle</span></label>
+                    </div>
+
+                    <div class="settings-status-strip" id="mdStatsStrip" style="margin-top:10px">Manga istatistikleri yükleniyor...</div>
+                  </div>
+
+                  <div class="mal-sync-grid">
+                    <!-- Channel B: Public MDList (No Login Required) -->
+                    <div class="mal-card">
+                      <h3><i>playlist_add</i> Girişsiz Public MDList Çek</h3>
+                      <p class="panel-sub">Hesap bağlamadan herkese açık herhangi bir MangaDex özel listesinin linkini veya UUID'sini yapıştırıp tek tıkla aktar.</p>
+                      <div class="form-group">
+                        <label for="mdPublicListInput">MDList Linki veya UUID</label>
+                        <input type="text" id="mdPublicListInput" class="text-input text-sm" placeholder="https://mangadex.org/list/xxxxxxxx-xxxx-..." />
+                      </div>
+                      <div class="settings-actions" style="margin-top:10px">
+                        <button type="button" class="btn-primary btn-sm" id="btnMdPullList"><i>download</i> Listeyi Kütüphaneye Çek</button>
+                      </div>
+                    </div>
+
+                    <!-- Channel C: Offline JSON Import -->
+                    <div class="mal-card">
+                      <h3><i>description</i> Çevrimdışı JSON Aktarım</h3>
+                      <p class="panel-sub">MangaDex API, MDList veya Neko/özel JSON yedeklerini internet gerekmeden içe aktar.</p>
+                      <div class="settings-actions" style="margin-top:0">
+                        <label class="btn-secondary btn-sm file-btn">
+                          <i>folder_open</i> .json Dosyası Yükle
+                          <input type="file" id="inputMdJsonFile" accept=".json,.txt" hidden />
+                        </label>
+                      </div>
+                      <div class="form-group" style="margin-top:10px">
+                        <label for="mdJsonPaste">Veya JSON Metni Yapıştır</label>
+                        <textarea id="mdJsonPaste" class="textarea-input text-sm" rows="2" placeholder='[{"title":"Berserk","mangadex_id":"...","status":"reading"}]'></textarea>
+                      </div>
+                      <div class="settings-actions" style="margin-top:8px">
+                        <button type="button" class="btn-secondary btn-xs" id="btnMdImportJson"><i>download</i> Yapıştırılan JSON'u Aktar</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="mal-result-banner" id="mdSyncResult" style="display:none"></div>
+                </div>
+              </div>
+              </div>
+
+              <!-- SUB-PANE 1D: ANILIST (ANIME & MANGA GRAPHQL v2, OAUTH2 & JSON) -->
+              <div class="sync-subpane" id="settings-pane-anilist" data-sync-subpane="anilist">
+              <div class="settings-stack">
+                <div class="panel mal-sync-panel">
+                  <div class="mal-api-box">
+                    <div class="mal-api-head">
+                      <h3><i>hub</i> AniList Hızlı Senkronizasyon <small style="color:var(--text-dim);font-weight:500">(GraphQL API v2 · Girişsiz veya 2 Yönlü)</small></h3>
+                      <span class="mal-api-mode-tag" id="alModeTag">Hazır</span>
+                    </div>
+                    <p class="panel-sub" style="margin-bottom:10px">
+                      API anahtarı veya şifre gerekmeden sadece <strong>AniList kullanıcı adınla</strong> tüm Anime &amp; Manga listeni saniyeler içinde çek. Mevcut MAL / MangaDex kayıtlarınla <code>idMal</code> üzerinden otomatik eşleşir, Bölüm Isı Haritası yerel kalır.
+                    </p>
+
+                    <div class="form-row-2">
+                      <div class="form-group">
+                        <label for="alUsername">AniList Kullanıcı Adı (veya Profil Linki)</label>
+                        <input type="text" id="alUsername" class="text-input text-sm" placeholder="Örn: KullaniciAdi veya https://anilist.co/user/..." maxlength="120" />
+                      </div>
+                      <div class="form-group">
+                        <label for="alConflictMode">Mevcut Kayıtlarla Çakışma Kuralı</label>
+                        <select id="alConflictMode" class="select-input text-sm">
+                          <option value="fill_missing">Eksikleri Tamamla (Önerilen — yerel puan &amp; notu koru)</option>
+                          <option value="update_from_anilist">AniList'ten Güncelle (durum, bölüm, puan &amp; tarihleri al)</option>
+                          <option value="add_only">Sadece Yenileri Ekle</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div class="mal-api-opts" style="margin-top:10px">
+                      <label class="w-inline-check"><input type="checkbox" id="alIncAnime" checked /> <span><i>auto_awesome</i> Anime</span></label>
+                      <label class="w-inline-check"><input type="checkbox" id="alIncManga" checked /> <span><i>comic_bubble</i> Manga</span></label>
+                      <label class="w-inline-check"><input type="checkbox" id="alIncludeSynopsis" checked /> <span><i>menu_book</i> Hikaye özetlerini çek</span></label>
+                      <label class="w-inline-check"><input type="checkbox" id="alAutoStart" /> <span><i>sync</i> Açılışta otomatik eşitle</span></label>
+                    </div>
+
+                    <div class="settings-actions" style="margin-top:12px">
+                      <button type="button" class="btn-primary btn-sm" id="btnAlPull"><i>sync</i> AniList'ten Çek</button>
+                      <button type="button" class="btn-secondary btn-sm" id="btnSaveAlSettings"><i>save</i> Tercihleri Kaydet</button>
+                    </div>
+
+                    <div class="settings-status-strip" id="alStatsStrip" style="margin-top:10px">AniList istatistikleri yükleniyor...</div>
+                  </div>
+
+                  <div class="mal-sync-grid">
+                    <!-- Channel B: Optional 2-Way OAuth2 (1-Year PIN Token) -->
+                    <div class="mal-card">
+                      <h3><i>key</i> 2 Yönlü OAuth2 Bağlantısı <small style="color:var(--text-dim);font-weight:500">(1 Yıllık Token)</small></h3>
+                      <p class="panel-sub">Gizli (Private) listeleri çekmek ve düzenlemeleri anında AniList'e göndermek için tek seferlik token bağla (Client Secret gerekmez).</p>
+
+                      <div class="mal-mihon-bar" id="alConnectedBar" style="display:none;margin-bottom:10px">
+                        <div class="mal-mihon-primary">
+                          <span class="mal-connected-chip" id="alConnectedChip"></span>
+                          <button type="button" class="btn-secondary btn-sm" id="btnAlPushAll"><i>upload</i> Tümünü Gönder</button>
+                          <button type="button" class="btn-ghost btn-sm" id="btnAlTest"><i>science</i> Test Et</button>
+                        </div>
+                        <div class="mal-mihon-secondary">
+                          <button type="button" class="btn-danger-outline btn-xs" id="btnAlDisconnect"><i>link_off</i> Bağlantıyı Kes</button>
+                        </div>
+                      </div>
+
+                      <div id="alConnectFormWrap">
+                        <div class="form-row-2">
+                          <div class="form-group">
+                            <label for="alClientId">AniList Client ID <small style="color:var(--text-dim)">(PIN akışı için)</small></label>
+                            <input type="text" id="alClientId" class="text-input text-sm" placeholder="Örn: 12345 (Redirect: .../oauth/pin)" autocomplete="off" />
+                          </div>
+                          <div class="form-group" style="display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap">
+                            <button type="button" class="btn-secondary btn-sm" id="btnAlOpenAuth"><i>open_in_new</i> İzin Sayfasını Aç</button>
+                            <button type="button" class="btn-ghost btn-xs" id="btnAlOpenDev">Developer ↗</button>
+                          </div>
+                        </div>
+                        <div class="form-group" style="margin-top:8px">
+                          <label for="alAccessToken">AniList Access Token <small style="color:var(--text-dim)">(1 yıl geçerli — yedeklerde gizlenir)</small></label>
+                          <input type="password" id="alAccessToken" class="text-input text-sm" placeholder="AniList PIN ekranındaki token'ı buraya yapıştır..." autocomplete="off" />
+                        </div>
+                        <div class="settings-actions" style="margin-top:10px">
+                          <button type="button" class="btn-primary btn-sm" id="btnAlConnect"><i>link</i> Token ile Bağlan</button>
+                        </div>
+                      </div>
+
+                      <div style="margin-top:10px">
+                        <label class="w-inline-check" title="OAuth2 bağlıyken Anime/Manga durum, bölüm veya puan değişince anında AniList'e gönderir">
+                          <input type="checkbox" id="alTwoWayPush" disabled />
+                          <span><i>bolt</i> Anime &amp; Manga düzenlemelerini anında AniList'e gönder (2 Yönlü)</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <!-- Channel C: Offline JSON Import -->
+                    <div class="mal-card">
+                      <h3><i>description</i> Çevrimdışı JSON Aktarım</h3>
+                      <p class="panel-sub">AniList GraphQL (<code>MediaListCollection</code>) veya yedek JSON listelerini internet gerekmeden içe aktar.</p>
+                      <div class="settings-actions" style="margin-top:0">
+                        <label class="btn-secondary btn-sm file-btn">
+                          <i>folder_open</i> .json Dosyası Yükle
+                          <input type="file" id="inputAlJsonFile" accept=".json,.txt" hidden />
+                        </label>
+                      </div>
+                      <div class="form-group" style="margin-top:10px">
+                        <label for="alJsonPaste">Veya JSON Metni Yapıştır</label>
+                        <textarea id="alJsonPaste" class="textarea-input text-sm" rows="3" placeholder='{"data":{"MediaListCollection":{"lists":[...]}}} veya [...] yapıştır...'></textarea>
+                      </div>
+                      <div class="settings-actions" style="margin-top:8px">
+                        <button type="button" class="btn-secondary btn-xs" id="btnAlImportJson"><i>download</i> Yapıştırılan JSON'u Aktar</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="mal-result-banner" id="alSyncResult" style="display:none"></div>
+                </div>
               </div>
               </div>
             </div>

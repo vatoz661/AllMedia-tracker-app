@@ -39,7 +39,8 @@ _HOOKS_INSTALLED = False
 # Gizli anahtarları, OAuth token/kodlarını ve webhook adreslerini maskeleme desenleri
 _SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(Authorization['\"]?\s*[:=]\s*['\"]?(?:Bearer|Basic)\s+)[^\s,'\";]+", re.IGNORECASE), r"\1***"),
-    (re.compile(r"((?:client_secret|access_token|refresh_token|tmdb_api_key|steamgriddb_api_key|api_key|password|token|code_verifier|code_challenge)['\"]?\s*[:=]\s*['\"]?)([^&\s,'\";}\]]+)", re.IGNORECASE), r"\1***"),
+    (re.compile(r"((?:client_id|client_secret|access_token|refresh_token|tmdb_api_key|steamgriddb_api_key|api_key|password|token|code_verifier|code_challenge)['\"]?\s*[:=]\s*['\"]?)([^&\s,'\";}\]]+)", re.IGNORECASE), r"\1***"),
+    (re.compile(r"\bpersonal-client-[A-Za-z0-9_-]{8,}", re.IGNORECASE), "personal-client-***"),
     (re.compile(r"([?&](?:code|state|client_id|client_secret|access_token|refresh_token)=)([^&\s]+)", re.IGNORECASE), r"\1***"),
     (re.compile(r"(X-MAL-CLIENT-ID['\"]?\s*[:=]\s*['\"]?)([^\s,'\";]+)", re.IGNORECASE), r"\1***"),
     (re.compile(r"(https?://(?:discord(?:app)?\.com/api/webhooks|hooks\.slack\.com)/)[^\s'\"]+", re.IGNORECASE), r"\1***"),
