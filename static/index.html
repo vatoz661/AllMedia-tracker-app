@@ -252,7 +252,7 @@
           <div class="cat-overview-grid" id="dashboardCatGrid"></div>
         </div>
       </section>
-.
+
       <!-- VIEW: LIBRARY -->
       <section class="view" id="view-library">
         <div class="filter-bar">
@@ -270,14 +270,32 @@
               <option value="all">Tüm Yıllar</option>
             </select>
             <select id="filterSort" class="select-input" title="Sıralama">
-              <option value="updated_desc">Son Güncellenen</option>
-              <option value="end_desc">Bitiş Tarihi (Yeni → Eski)</option>
-              <option value="start_desc">Başlangıç Tarihi (Yeni → Eski)</option>
-              <option value="rating_desc">Puan (Yüksek → Düşük)</option>
-              <option value="priority_desc">Bekleme Önceliği</option>
+              <option value="updated_desc">Son Güncellenen (Yeni → Eski)</option>
+              <option value="updated_asc">Son Güncellenen (Eski → Yeni)</option>
+              <option value="created_desc">Eklenme Tarihi (Yeni → Eski)</option>
+              <option value="created_asc">Eklenme Tarihi (Eski → Yeni)</option>
               <option value="title_asc">İsim (A → Z)</option>
-              <option value="progress_desc">Süre / İlerleme</option>
+              <option value="title_desc">İsim (Z → A)</option>
+              <option value="rating_desc">Puan (Yüksek → Düşük)</option>
+              <option value="rating_asc">Puan (Düşük → Yüksek)</option>
+              <option value="end_desc">Bitiş Tarihi (Yeni → Eski)</option>
+              <option value="end_asc">Bitiş Tarihi (Eski → Yeni)</option>
+              <option value="start_desc">Başlangıç Tarihi (Yeni → Eski)</option>
+              <option value="start_asc">Başlangıç Tarihi (Eski → Yeni)</option>
+              <option value="release_desc">Çıkış Tarihi (Yeni → Eski)</option>
+              <option value="release_asc">Çıkış Tarihi (Eski → Yeni)</option>
+              <option value="progress_desc">Süre / İlerleme (Çok → Az)</option>
+              <option value="progress_asc">Süre / İlerleme (Az → Çok)</option>
+              <option value="priority_desc">Bekleme Önceliği</option>
             </select>
+            <button type="button" class="icon-btn sort-dir-btn" id="btnFlipSortDir" title="Sıralama yönünü ters çevir (Artan ↔ Azalan)">
+              <span class="i">swap_vert</span>
+            </button>
+            <button type="button" class="pill adv-filter-toggle" id="btnToggleAdvFilters" title="Platform, Tür, Puan ve Öncelik Filtreleri">
+              <span class="i">tune</span>
+              <span>Filtreler</span>
+              <span class="adv-filter-badge" id="advFilterCountBadge" style="display:none">0</span>
+            </button>
             <label class="fav-toggle" title="Sadece Favoriler">
               <input type="checkbox" id="filterFav" />
               <span><span class="i">favorite</span> Favoriler</span>
@@ -286,6 +304,54 @@
               <button class="vt-btn i active" data-mode="grid" title="Afiş Kartları">grid_on</button>
               <button class="vt-btn i" data-mode="table" title="HLTB Liste Görünümü">menu</button>
             </div>
+          </div>
+        </div>
+
+        <div class="adv-filter-drawer" id="libraryAdvFilters" style="display:none">
+          <div class="adv-filter-item" id="filterSubCatWrap">
+            <label for="filterSubCategory">Kategori</label>
+            <select id="filterSubCategory" class="select-input text-sm">
+              <option value="all">Tüm Kategoriler</option>
+              <option value="game">Oyunlar</option>
+              <option value="movie">Filmler</option>
+              <option value="series">Diziler</option>
+              <option value="anime">Animeler</option>
+              <option value="manga">Mangalar</option>
+              <option value="book">Kitaplar</option>
+            </select>
+          </div>
+          <div class="adv-filter-item">
+            <label for="filterPlatform">Platform / Kaynak</label>
+            <select id="filterPlatform" class="select-input text-sm">
+              <option value="all">Tüm Platformlar</option>
+            </select>
+          </div>
+          <div class="adv-filter-item">
+            <label for="filterTag">Tür / Etiket</label>
+            <select id="filterTag" class="select-input text-sm">
+              <option value="all">Tüm Türler</option>
+            </select>
+          </div>
+          <div class="adv-filter-item">
+            <label for="filterMinRating">Puan Filtresi</label>
+            <select id="filterMinRating" class="select-input text-sm">
+              <option value="all">Tüm Puanlar</option>
+              <option value="9">★ 9.0 ve üzeri</option>
+              <option value="8">★ 8.0 ve üzeri</option>
+              <option value="7">★ 7.0 ve üzeri</option>
+              <option value="5">★ 5.0 ve üzeri</option>
+              <option value="rated">Sadece Puanlanmış</option>
+              <option value="unrated">Sadece Puansız</option>
+            </select>
+          </div>
+          <div class="adv-filter-item">
+            <label for="filterPriority">Öncelik</label>
+            <select id="filterPriority" class="select-input text-sm">
+              <option value="all">Tüm Öncelikler</option>
+              <option value="high">Çok Bekliyorum</option>
+              <option value="medium">İlgimi Çekiyor</option>
+              <option value="low">Belki Bakarım</option>
+            </select>
           </div>
         </div>
 
@@ -682,21 +748,13 @@
                 <small>Dil, tema, boyut &amp; kısayollar</small>
               </span>
             </button>
-            <button type="button" class="settings-nav-btn" data-settings-tab="mal">
-              <span class="snav-icon">🌸</span>
+            <button type="button" class="settings-nav-btn" data-settings-tab="sync">
+              <span class="snav-icon i">sync</span>
               <span class="snav-text">
-                <strong>MyAnimeList</strong>
-                <small>Bağlantı, eşitleme &amp; XML</small>
+                <strong>Senkronizasyon</strong>
+                <small>MyAnimeList &amp; HowLongToBeat</small>
               </span>
               <span class="snav-dot" id="navDotMal" title="MAL bağlantı durumu"></span>
-            </button>
-            <button type="button" class="settings-nav-btn" data-settings-tab="hltb">
-              <span class="snav-icon">⏱️</span>
-              <span class="snav-text">
-                <strong>HowLongToBeat</strong>
-                <small>Oyun listesi, süreler &amp; CSV</small>
-              </span>
-              <span class="snav-badge snav-badge-ok" id="navBadgeHltb" style="display:none">0</span>
             </button>
             <button type="button" class="settings-nav-btn" data-settings-tab="plugins">
               <span class="snav-icon i">extension</span>
@@ -838,11 +896,16 @@
                     <div class="form-group" style="margin-top:8px">
                       <label for="prefLibSort">Varsayılan Sıralama</label>
                       <select id="prefLibSort" class="select-input">
-                        <option value="updated_desc">Son Güncellenen</option>
+                        <option value="updated_desc">Son Güncellenen (Yeni → Eski)</option>
+                        <option value="created_desc">Eklenme Tarihi (Yeni → Eski)</option>
+                        <option value="created_asc">Eklenme Tarihi (Eski → Yeni)</option>
+                        <option value="title_asc">İsim (A → Z)</option>
+                        <option value="title_desc">İsim (Z → A)</option>
+                        <option value="rating_desc">Puan (Yüksek → Düşük)</option>
+                        <option value="rating_asc">Puan (Düşük → Yüksek)</option>
                         <option value="end_desc">Bitiş Tarihi (Yeni → Eski)</option>
                         <option value="start_desc">Başlangıç Tarihi (Yeni → Eski)</option>
-                        <option value="rating_desc">Puan (Yüksek → Düşük)</option>
-                        <option value="title_asc">İsim (A → Z)</option>
+                        <option value="release_desc">Çıkış Tarihi (Yeni → Eski)</option>
                         <option value="progress_desc">Süre / İlerleme (Çok → Az)</option>
                       </select>
                     </div>
@@ -888,16 +951,43 @@
               </div>
             </div>
 
-            <!-- PANE 1: MYANIMELIST -->
-            <div class="settings-pane" id="settings-pane-mal" data-settings-pane="mal">
+            <!-- PANE 1: UNIFIED SYNC HUB (MYANIMELIST + HOWLONGTOBEAT) -->
+            <div class="settings-pane" id="settings-pane-sync" data-settings-pane="sync">
               <div class="settings-pane-head">
                 <div>
-                  <h2>🌸 MyAnimeList Senkronizasyon &amp; Aktarım</h2>
-                  <p class="panel-sub">Resmi MAL API v2 bağlantısı, hızlı kullanıcı adı çekimi ve XML içe/dışa aktarım</p>
+                  <h2><span class="i">sync</span> Senkronizasyon Merkezi</h2>
+                  <p class="panel-sub">MyAnimeList (Anime &amp; Manga) ve HowLongToBeat (Oyunlar) hesaplarını tek çatı altında yönet</p>
                 </div>
-                <div class="mal-meta-pill" id="malStatusBadge">Hazır</div>
               </div>
 
+              <div class="sync-subtabs" id="syncSubTabs" role="tablist">
+                <button type="button" class="sync-subtab-btn active" data-sync-subtab="mal" role="tab">
+                  <span class="sync-subtab-left">
+                    <span class="i">auto_awesome</span>
+                    <span>
+                      <strong>MyAnimeList</strong>
+                      <small>Anime &amp; Manga · API v2 &amp; XML</small>
+                    </span>
+                  </span>
+                  <span class="mal-meta-pill" id="malStatusBadge">Hazır</span>
+                </button>
+                <button type="button" class="sync-subtab-btn" data-sync-subtab="hltb" role="tab">
+                  <span class="sync-subtab-left">
+                    <span class="i">timer</span>
+                    <span>
+                      <strong>HowLongToBeat</strong>
+                      <small>Oyunlar · Profil, Süreler &amp; CSV</small>
+                    </span>
+                  </span>
+                  <span class="sync-subtab-right">
+                    <span class="snav-badge snav-badge-ok" id="navBadgeHltb" style="display:none">0</span>
+                    <span class="mal-meta-pill" id="hltbStatusBadge">Hazır</span>
+                  </span>
+                </button>
+              </div>
+
+              <!-- SUB-PANE 1A: MYANIMELIST -->
+              <div class="sync-subpane active" id="settings-pane-mal" data-sync-subpane="mal">
               <div class="panel mal-sync-panel">
                 <!-- Official MAL API v2 & Mihon-Style 1-Click OAuth2 Card -->
                 <div class="mal-api-box">
@@ -1013,18 +1103,10 @@
 
                 <div class="mal-result-banner" id="malResultBanner" style="display:none"></div>
               </div>
-            </div>
-
-            <!-- PANE 1.2: HOWLONGTOBEAT (GAMES SYNC, CSV/JSON & BENCHMARKS) -->
-            <div class="settings-pane" id="settings-pane-hltb" data-settings-pane="hltb">
-              <div class="settings-pane-head">
-                <div>
-                  <h2>⏱️ HowLongToBeat Senkronizasyon &amp; Aktarım</h2>
-                  <p class="panel-sub">Yalnızca <strong>Oyunlar</strong> kategorisini eşitler; yerel özel inceleme alt puanların, boss notların ve müziklerin daima korunur</p>
-                </div>
-                <div class="mal-meta-pill" id="hltbStatusBadge">Hazır</div>
               </div>
 
+              <!-- SUB-PANE 1B: HOWLONGTOBEAT (GAMES SYNC, CSV/JSON & BENCHMARKS) -->
+              <div class="sync-subpane" id="settings-pane-hltb" data-sync-subpane="hltb">
               <div class="settings-stack">
                 <div class="settings-grid-2">
                   <!-- Channel A: Public Username Pull & Bulk Benchmarks -->
@@ -1088,6 +1170,7 @@
                 </div>
 
                 <div class="mal-result-banner" id="hltbSyncResult" style="display:none"></div>
+              </div>
               </div>
             </div>
 

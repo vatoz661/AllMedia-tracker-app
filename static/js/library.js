@@ -69,14 +69,101 @@ function renderCardMetaChipsHtml(entry) {
 
 /* -------------------- Library View -------------------- */
 
+function populateDynamicLibraryFilters() {
+  const scopeEntries = state.entries.filter((e) => {
+    if (state.libraryCategory === "all") return e.category !== "youtube";
+    return e.category === state.libraryCategory;
+  });
+
+  // Platforms with frequency counts
+  const platCounts = new Map();
+  const tagCounts = new Map();
+  for (let i = 0; i < scopeEntries.length; i++) {
+    const e = scopeEntries[i];
+    const plat = String(e.platform_meta || "").trim();
+    if (plat) platCounts.set(plat, (platCounts.get(plat) || 0) + 1);
+    const tags = parseTagsList(e.tags || "");
+    for (let j = 0; j < tags.length; j++) {
+      const t = tags[j];
+      tagCounts.set(t, (tagCounts.get(t) || 0) + 1);
+    }
+  }
+
+  const platSel = $("#filterPlatform");
+  if (platSel) {
+    const sortedPlats = Array.from(platCounts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "tr"));
+    const validPlats = new Set(sortedPlats.map(([p]) => p));
+    if (state.libraryPlatform !== "all" && !validPlats.has(state.libraryPlatform)) {
+      state.libraryPlatform = "all";
+    }
+    platSel.innerHTML =
+      `<option value="all">Tüm Platformlar</option>` +
+      sortedPlats.map(([p, c]) => `<option value="${esc(p)}">${esc(p)} (${c})</option>`).join("");
+    platSel.value = state.libraryPlatform;
+  }
+
+  const tagSel = $("#filterTag");
+  if (tagSel) {
+    const sortedTags = Array.from(tagCounts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "tr"));
+    const validTags = new Set(sortedTags.map(([t]) => t));
+    if (state.libraryTag !== "all" && !validTags.has(state.libraryTag)) {
+      state.libraryTag = "all";
+    }
+    tagSel.innerHTML =
+      `<option value="all">Tüm Türler</option>` +
+      sortedTags.map(([t, c]) => `<option value="${esc(t)}">${esc(t)} (${c})</option>`).join("");
+    tagSel.value = state.libraryTag;
+  }
+
+  const subCatWrap = $("#filterSubCatWrap");
+  if (subCatWrap) {
+    subCatWrap.style.display = state.libraryCategory === "all" ? "flex" : "none";
+  }
+  if (state.libraryCategory !== "all") {
+    state.librarySubCat = "all";
+  }
+  if ($("#filterSubCategory")) $("#filterSubCategory").value = state.librarySubCat;
+  if ($("#filterMinRating")) $("#filterMinRating").value = state.libraryMinRating;
+  if ($("#filterPriority")) $("#filterPriority").value = state.libraryPriority;
+}
+
+function compareDateField(valA, valB, asc) {
+  const a = String(valA || "").trim();
+  const b = String(valB || "").trim();
+  if (!a && !b) return 0;
+  if (!a) return 1; // undated entries always sink to bottom
+  if (!b) return -1;
+  return asc ? a.localeCompare(b) : b.localeCompare(a);
+}
+
 function getFilteredLibraryEntries() {
   const q = state.searchQuery.trim().toLowerCase();
+  const wantPlat = (state.libraryPlatform || "all").toLowerCase();
+  const wantTag = (state.libraryTag || "all").toLowerCase();
+  const wantMinRating = state.libraryMinRating || "all";
+  const wantSubCat = state.libraryCategory === "all" ? (state.librarySubCat || "all") : "all";
+  const wantPrio = state.libraryPriority || "all";
+
   let list = state.entries.filter((e) => {
     if (state.libraryCategory === "all" && e.category === "youtube") return false;
     if (state.libraryCategory !== "all" && e.category !== state.libraryCategory) return false;
+    if (wantSubCat !== "all" && e.category !== wantSubCat) return false;
     if (state.libraryStatus !== "all" && e.status !== state.libraryStatus) return false;
     if (state.libraryYear !== "all" && entryYear(e) !== state.libraryYear) return false;
     if (state.libraryFavOnly && !e.favorite) return false;
+    if (wantPlat !== "all" && String(e.platform_meta || "").trim().toLowerCase() !== wantPlat) return false;
+    if (wantTag !== "all") {
+      const tags = parseTagsList(e.tags || "");
+      if (!tags.some((t) => t.toLowerCase() === wantTag)) return false;
+    }
+    if (wantMinRating !== "all") {
+      const r = Number(e.rating) || 0;
+      if (wantMinRating === "rated" && r <= 0) return false;
+      if (wantMinRating === "unrated" && r > 0) return false;
+      const minNum = parseFloat(wantMinRating);
+      if (!Number.isNaN(minNum) && r < minNum) return false;
+    }
+    if (wantPrio !== "all" && (e.priority || "medium") !== wantPrio) return false;
     if (q) {
       const hay = e._hay || `${e.title} ${e.notes} ${e.platform_meta} ${e.tags || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -86,21 +173,57 @@ function getFilteredLibraryEntries() {
 
   const sort = state.librarySort;
   list.sort((a, b) => {
-    if (sort === "end_desc") return (b.end_date || "").localeCompare(a.end_date || "") || b.id - a.id;
-    if (sort === "start_desc") return (b.start_date || "").localeCompare(a.start_date || "") || b.id - a.id;
-    if (sort === "rating_desc") return (b.rating - a.rating) || b.id - a.id;
+    if (sort === "updated_asc") return compareDateField(a.updated_at, b.updated_at, true) || a.id - b.id;
+    if (sort === "created_desc") return compareDateField(a.created_at, b.created_at, false) || b.id - a.id;
+    if (sort === "created_asc") return compareDateField(a.created_at, b.created_at, true) || a.id - b.id;
+    if (sort === "title_asc") return a.title.localeCompare(b.title, "tr", { sensitivity: "base" }) || a.id - b.id;
+    if (sort === "title_desc") return b.title.localeCompare(a.title, "tr", { sensitivity: "base" }) || b.id - a.id;
+    if (sort === "rating_desc") return ((b.rating || 0) - (a.rating || 0)) || b.id - a.id;
+    if (sort === "rating_asc") {
+      const ar = Number(a.rating) || 0;
+      const br = Number(b.rating) || 0;
+      if (ar <= 0 && br > 0) return 1;
+      if (br <= 0 && ar > 0) return -1;
+      return (ar - br) || a.id - b.id;
+    }
+    if (sort === "end_desc") return compareDateField(a.end_date, b.end_date, false) || b.id - a.id;
+    if (sort === "end_asc") return compareDateField(a.end_date, b.end_date, true) || a.id - b.id;
+    if (sort === "start_desc") return compareDateField(a.start_date, b.start_date, false) || b.id - a.id;
+    if (sort === "start_asc") return compareDateField(a.start_date, b.start_date, true) || a.id - b.id;
+    if (sort === "release_desc") return compareDateField(a.release_date, b.release_date, false) || b.id - a.id;
+    if (sort === "release_asc") return compareDateField(a.release_date, b.release_date, true) || a.id - b.id;
+    if (sort === "progress_desc") return ((b.progress_current || 0) - (a.progress_current || 0)) || b.id - a.id;
+    if (sort === "progress_asc") return ((a.progress_current || 0) - (b.progress_current || 0)) || a.id - b.id;
     if (sort === "priority_desc") {
       return (getPriorityMeta(b.priority).rank - getPriorityMeta(a.priority).rank) ||
-        (b.updated_at || "").localeCompare(a.updated_at || "") ||
+        compareDateField(a.updated_at, b.updated_at, false) ||
         b.id - a.id;
     }
-    if (sort === "title_asc") return a.title.localeCompare(b.title, "tr");
-    if (sort === "progress_desc") return (b.progress_current - a.progress_current) || b.id - a.id;
-    return (b.updated_at || "").localeCompare(a.updated_at || "") || b.id - a.id;
+    return compareDateField(a.updated_at, b.updated_at, false) || b.id - a.id;
   });
 
   return list;
 }
+
+const SORT_FLIP_PAIRS = {
+  updated_desc: "updated_asc",
+  updated_asc: "updated_desc",
+  created_desc: "created_asc",
+  created_asc: "created_desc",
+  title_asc: "title_desc",
+  title_desc: "title_asc",
+  rating_desc: "rating_asc",
+  rating_asc: "rating_desc",
+  end_desc: "end_asc",
+  end_asc: "end_desc",
+  start_desc: "start_asc",
+  start_asc: "start_desc",
+  release_desc: "release_asc",
+  release_asc: "release_desc",
+  progress_desc: "progress_asc",
+  progress_asc: "progress_desc",
+  priority_desc: "created_desc",
+};
 
 let libraryGridRecycler = null;
 let libraryTableRecycler = null;
@@ -207,7 +330,8 @@ function refreshLibraryRecyclerLayout() {
 }
 
 function renderLibrary() {
-  // Sync filter UI
+  // Sync filter UI & dynamic filter options
+  populateDynamicLibraryFilters();
   $$("#statusPills .pill").forEach((p) => {
     p.classList.toggle("active", p.dataset.status === state.libraryStatus);
   });
@@ -216,13 +340,37 @@ function renderLibrary() {
   $("#filterFav").checked = state.libraryFavOnly;
   $$(".vt-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === state.libraryMode));
 
+  const advCount = [
+    state.libraryPlatform !== "all",
+    state.libraryTag !== "all",
+    state.libraryMinRating !== "all",
+    state.libraryCategory === "all" && state.librarySubCat !== "all",
+    state.libraryPriority !== "all",
+  ].filter(Boolean).length;
+
+  const advDrawer = $("#libraryAdvFilters");
+  if (advDrawer) advDrawer.style.display = state.libraryAdvFiltersOpen ? "grid" : "none";
+  const advBtn = $("#btnToggleAdvFilters");
+  if (advBtn) advBtn.classList.toggle("active", state.libraryAdvFiltersOpen || advCount > 0);
+  const advBadge = $("#advFilterCountBadge");
+  if (advBadge) {
+    advBadge.textContent = String(advCount);
+    advBadge.style.display = advCount > 0 ? "inline-flex" : "none";
+  }
+
   const items = getFilteredLibraryEntries();
-  $("#libraryCountText").textContent = `${items.length} kayıt gösteriliyor`;
+  const totalInScope = state.entries.filter((e) =>
+    state.libraryCategory === "all" ? e.category !== "youtube" : e.category === state.libraryCategory
+  ).length;
   const hasFilter =
     state.libraryStatus !== "all" ||
     state.libraryYear !== "all" ||
     state.libraryFavOnly ||
+    advCount > 0 ||
     state.searchQuery.trim() !== "";
+  $("#libraryCountText").textContent = hasFilter
+    ? `${items.length} / ${totalInScope} kayıt gösteriliyor`
+    : `${items.length} kayıt gösteriliyor`;
   $("#btnClearFilters").style.display = hasFilter ? "inline-flex" : "none";
 
   const container = $("#libraryContainer");
@@ -1006,6 +1154,41 @@ export function bindLibraryEvents() {
     renderLibrary();
   });
 
+  $("#btnFlipSortDir")?.addEventListener("click", () => {
+    state.librarySort = SORT_FLIP_PAIRS[state.librarySort] || "title_asc";
+    renderLibrary();
+  });
+
+  $("#btnToggleAdvFilters")?.addEventListener("click", () => {
+    state.libraryAdvFiltersOpen = !state.libraryAdvFiltersOpen;
+    renderLibrary();
+  });
+
+  $("#filterSubCategory")?.addEventListener("change", (ev) => {
+    state.librarySubCat = ev.target.value;
+    renderLibrary();
+  });
+
+  $("#filterPlatform")?.addEventListener("change", (ev) => {
+    state.libraryPlatform = ev.target.value;
+    renderLibrary();
+  });
+
+  $("#filterTag")?.addEventListener("change", (ev) => {
+    state.libraryTag = ev.target.value;
+    renderLibrary();
+  });
+
+  $("#filterMinRating")?.addEventListener("change", (ev) => {
+    state.libraryMinRating = ev.target.value;
+    renderLibrary();
+  });
+
+  $("#filterPriority")?.addEventListener("change", (ev) => {
+    state.libraryPriority = ev.target.value;
+    renderLibrary();
+  });
+
   $("#filterFav").addEventListener("change", (ev) => {
     state.libraryFavOnly = ev.target.checked;
     renderLibrary();
@@ -1021,6 +1204,11 @@ export function bindLibraryEvents() {
   $("#btnClearFilters").addEventListener("click", () => {
     state.libraryStatus = "all";
     state.libraryYear = "all";
+    state.libraryPlatform = "all";
+    state.libraryTag = "all";
+    state.libraryMinRating = "all";
+    state.librarySubCat = "all";
+    state.libraryPriority = "all";
     state.libraryFavOnly = false;
     state.searchQuery = "";
     $("#globalSearch").value = "";

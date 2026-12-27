@@ -2747,6 +2747,84 @@
   cursor: pointer;
 }
 
+/* Unified Sync Hub Sub-Tabs (MAL + HLTB) */
+.sync-subtabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.sync-subtab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-panel);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+}
+
+.sync-subtab-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+  transform: translateY(-1px);
+}
+
+.sync-subtab-btn.active {
+  background: color-mix(in srgb, var(--accent, #38bdf8) 14%, var(--surface-card));
+  border-color: var(--accent, #38bdf8);
+  color: var(--text-main);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent, #38bdf8) 35%, transparent);
+}
+
+.sync-subtab-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sync-subtab-left strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.sync-subtab-left small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.sync-subtab-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sync-subpane {
+  display: none;
+}
+
+.sync-subpane.active {
+  display: block;
+}
+
+@media (max-width: 720px) {
+  .sync-subtabs {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Device LAN Sync (PC <-> Android) */
 .ds-host-active-box {
   margin-top: 12px;

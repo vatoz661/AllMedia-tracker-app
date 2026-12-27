@@ -108,6 +108,12 @@ const state = {
   libraryCategory: "all",
   libraryStatus: "all",
   libraryYear: "all",
+  libraryPlatform: "all",
+  libraryTag: "all",
+  libraryMinRating: "all",
+  librarySubCat: "all",
+  libraryPriority: "all",
+  libraryAdvFiltersOpen: false,
   librarySort: "updated_desc",
   libraryFavOnly: false,
   libraryMode: "grid", // grid | table

@@ -24,8 +24,27 @@ let mediaMissingDatesCount = 0;
 let activeCloudProvider = "local_folder";
 let gdrivePollTimer = null;
 
+function switchSyncSubTab(subKey) {
+  const next = subKey === "hltb" ? "hltb" : "mal";
+  $$("#syncSubTabs .sync-subtab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.syncSubtab === next);
+  });
+  $$("#settings-pane-sync .sync-subpane").forEach((pane) => {
+    pane.classList.toggle("active", pane.dataset.syncSubpane === next);
+  });
+  try {
+    localStorage.setItem("medya_sync_subtab", next);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function switchSettingsTab(tabKey) {
-  const valid = new Set(["general", "mal", "hltb", "plugins", "media", "search", "app", "device_sync", "data", "logs"]);
+  if (tabKey === "mal" || tabKey === "hltb") {
+    switchSyncSubTab(tabKey);
+    tabKey = "sync";
+  }
+  const valid = new Set(["general", "sync", "plugins", "media", "search", "app", "device_sync", "data", "logs"]);
   const next = valid.has(tabKey) ? tabKey : "general";
   $$("#settingsNav .settings-nav-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.settingsTab === next);
@@ -1654,6 +1673,18 @@ export function bindSettingsEvents() {
     await loadCloudBackupSettings();
     toast("Bulut anahtarları temizlendi ve özellik kapatıldı.", "info");
   });
+
+  // Unified Sync Hub sub-tabs (MAL / HLTB)
+  $("#syncSubTabs")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".sync-subtab-btn");
+    if (btn?.dataset?.syncSubtab) switchSyncSubTab(btn.dataset.syncSubtab);
+  });
+  try {
+    const savedSub = localStorage.getItem("medya_sync_subtab");
+    if (savedSub) switchSyncSubTab(savedSub);
+  } catch {
+    // ignore
+  }
 
   // HLTB Sync bindings
   $("#btnSaveHltbSettings")?.addEventListener("click", saveHltbSyncSettings);

@@ -952,7 +952,17 @@ def sanitize_app_preferences(raw: Any) -> dict[str, Any]:
     cfg["default_library_mode"] = lmode if lmode in ("grid", "table") else "grid"
 
     lsort = str(raw.get("default_library_sort") or cfg["default_library_sort"]).strip().lower()
-    valid_sorts = {"updated_desc", "end_desc", "start_desc", "rating_desc", "priority_desc", "title_asc", "progress_desc"}
+    valid_sorts = {
+        "updated_desc", "updated_asc",
+        "created_desc", "created_asc",
+        "title_asc", "title_desc",
+        "rating_desc", "rating_asc",
+        "end_desc", "end_asc",
+        "start_desc", "start_asc",
+        "release_desc", "release_asc",
+        "progress_desc", "progress_asc",
+        "priority_desc",
+    }
     cfg["default_library_sort"] = lsort if lsort in valid_sorts else "updated_desc"
 
     dfmt = str(raw.get("date_format") or cfg["date_format"]).strip().lower()
