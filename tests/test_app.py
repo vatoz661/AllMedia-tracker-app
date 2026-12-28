@@ -4844,6 +4844,20 @@ def on_load(ctx):
             self.assertEqual(muts_by_id[154587]["scoreRaw"], 95)
             self.assertEqual(muts_by_id[30001]["progress"], 88)
 
+            # 3b. Two-way push toggle persists across status reloads & settings.js auto-saves on change
+            st_tw, _, raw_tw = self.req("PUT", "/api/sync/anilist/settings", {"settings": {"two_way_push": True}})
+            self.assertEqual(st_tw, 200)
+            self.assertTrue(json.loads(raw_tw)["settings"]["two_way_push"])
+            _, _, raw_st_after = self.req("GET", "/api/sync/anilist/status")
+            self.assertTrue(json.loads(raw_st_after)["settings"]["two_way_push"])
+            st_tw0, _, raw_tw0 = self.req("PUT", "/api/sync/anilist/settings", {"settings": {"two_way_push": False}})
+            self.assertEqual(st_tw0, 200)
+            self.assertFalse(json.loads(raw_tw0)["settings"]["two_way_push"])
+            settings_js_src = (Path(config.STATIC_DIR) / "js" / "settings.js").read_text(encoding="utf-8")
+            self.assertIn('$("#alTwoWayPush")?.addEventListener("change"', settings_js_src)
+            self.assertIn('$("#mdTwoWayPush")?.addEventListener("change"', settings_js_src)
+            self.assertIn('$("#hltbAutoStart")?.addEventListener("change"', settings_js_src)
+
             # 4. Offline JSON import
             st_j, _, raw_j = self.req(
                 "POST",

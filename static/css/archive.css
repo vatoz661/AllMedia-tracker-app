@@ -935,6 +935,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .mal-card h3 {
@@ -958,14 +959,17 @@
 
 .w-inline-check {
   display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
   font-size: 12.5px;
+  line-height: 1.4;
   color: var(--text-main);
   cursor: pointer;
 }
 
-.w-inline-check input { accent-color: #ec4899; cursor: pointer; }
+.w-inline-check input { accent-color: #ec4899; cursor: pointer; flex-shrink: 0; margin-top: 2px; }
+.w-inline-check > span { min-width: 0; overflow-wrap: anywhere; }
 
 .mal-xml-actions {
   display: flex;
@@ -2914,19 +2918,21 @@
   cursor: pointer;
 }
 
-/* Unified Sync Hub Sub-Tabs (MAL + HLTB) */
+/* Unified Sync Hub Sub-Tabs (MAL + AniList + HLTB + MangaDex) */
 .sync-subtabs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
 
 .sync-subtab-btn {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
   padding: 12px 14px;
   border-radius: 12px;
   background: var(--surface-panel);
@@ -2935,6 +2941,7 @@
   cursor: pointer;
   text-align: left;
   font: inherit;
+  overflow: hidden;
   transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
 }
 
@@ -2953,9 +2960,19 @@
 
 .sync-subtab-left {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-width: 0;
+}
+
+.sync-subtab-left > i {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.sync-subtab-left > span {
+  min-width: 0;
+  flex: 1;
 }
 
 .sync-subtab-left strong {
@@ -2963,19 +2980,35 @@
   font-size: 13.5px;
   font-weight: 700;
   color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sync-subtab-left small {
   display: block;
   font-size: 11.5px;
   color: var(--text-muted);
+  line-height: 1.35;
 }
 
 .sync-subtab-right {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.sync-subtab-btn .mal-meta-pill {
+  position: static;
+  max-width: 100%;
+  font-size: 11px;
+  padding: 3px 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sync-subpane {

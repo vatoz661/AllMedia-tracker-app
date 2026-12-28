@@ -1281,11 +1281,20 @@
   gap: 5px;
 }
 
-.leg-item i {
+.leg-item .leg-swatch {
   display: inline-block;
   width: 11px;
   height: 11px;
   border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.leg-item .leg-fav-ic {
+  font-size: 15px;
+  line-height: 1;
+  color: #facc15;
+  flex-shrink: 0;
+  font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 20;
 }
 
 /* Episode Editor Bar */

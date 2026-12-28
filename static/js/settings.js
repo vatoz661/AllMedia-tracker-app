@@ -1690,7 +1690,9 @@ export function bindSettingsEvents() {
   }
 
   // HLTB Sync bindings
-  $("#btnSaveHltbSettings")?.addEventListener("click", saveHltbSyncSettings);
+  $("#btnSaveHltbSettings")?.addEventListener("click", () => saveHltbSyncSettings(false));
+  $("#hltbAutoStart")?.addEventListener("change", () => saveHltbSyncSettings(true));
+  $("#hltbConflictMode")?.addEventListener("change", () => saveHltbSyncSettings(true));
   $("#btnHltbPullUsername")?.addEventListener("click", handleHltbPullUsername);
   $("#btnHltbFillBenchmarks")?.addEventListener("click", handleHltbFillBenchmarks);
   $("#btnHltbExportCsv")?.addEventListener("click", () => {
@@ -1710,7 +1712,25 @@ export function bindSettingsEvents() {
   $("#btnMdTest")?.addEventListener("click", handleMangadexTest);
   $("#btnMdPull")?.addEventListener("click", handleMangadexPull);
   $("#btnMdPushAll")?.addEventListener("click", handleMangadexPushAll);
-  $("#btnSaveMdSettings")?.addEventListener("click", saveMangadexSyncSettings);
+  $("#btnSaveMdSettings")?.addEventListener("click", () => saveMangadexSyncSettings(false));
+  $("#mdTwoWayPush")?.addEventListener("change", async (ev) => {
+    const chk = ev.currentTarget;
+    const nextVal = Boolean(chk.checked);
+    try {
+      const res = await api("/api/sync/mangadex/settings", {
+        method: "PUT",
+        body: JSON.stringify({ settings: { two_way_push: nextVal } }),
+      });
+      renderMangadexSyncStatus(res);
+      toast(nextVal ? "MangaDex 2 yönlü anlık gönderim açıldı" : "MangaDex 2 yönlü anlık gönderim kapatıldı", "success");
+    } catch (err) {
+      chk.checked = !nextVal;
+      toast(err.message, "error");
+    }
+  });
+  ["#mdIncludeReadMarkers", "#mdIncludeSynopsis", "#mdIncludeNsfw", "#mdAutoStart", "#mdConflictMode"].forEach((sel) => {
+    $(sel)?.addEventListener("change", () => saveMangadexSyncSettings(true));
+  });
   $("#btnMdPullList")?.addEventListener("click", handleMangadexPullList);
   $("#inputMdJsonFile")?.addEventListener("change", handleMangadexFileUpload);
   $("#btnMdImportJson")?.addEventListener("click", handleMangadexJsonPaste);
@@ -1722,7 +1742,25 @@ export function bindSettingsEvents() {
 
   // AniList Sync bindings
   $("#btnAlPull")?.addEventListener("click", handleAnilistPull);
-  $("#btnSaveAlSettings")?.addEventListener("click", saveAnilistSyncSettings);
+  $("#btnSaveAlSettings")?.addEventListener("click", () => saveAnilistSyncSettings(false));
+  $("#alTwoWayPush")?.addEventListener("change", async (ev) => {
+    const chk = ev.currentTarget;
+    const nextVal = Boolean(chk.checked);
+    try {
+      const res = await api("/api/sync/anilist/settings", {
+        method: "PUT",
+        body: JSON.stringify({ settings: { two_way_push: nextVal } }),
+      });
+      renderAnilistSyncStatus(res);
+      toast(nextVal ? "AniList 2 yönlü anlık gönderim açıldı" : "AniList 2 yönlü anlık gönderim kapatıldı", "success");
+    } catch (err) {
+      chk.checked = !nextVal;
+      toast(err.message, "error");
+    }
+  });
+  ["#alIncAnime", "#alIncManga", "#alIncludeSynopsis", "#alAutoStart", "#alConflictMode"].forEach((sel) => {
+    $(sel)?.addEventListener("change", () => saveAnilistSyncSettings(true));
+  });
   $("#btnAlConnect")?.addEventListener("click", handleAnilistConnect);
   $("#btnAlDisconnect")?.addEventListener("click", handleAnilistDisconnect);
   $("#btnAlTest")?.addEventListener("click", handleAnilistTest);
@@ -2360,7 +2398,8 @@ async function loadHltbSyncStatus() {
   }
 }
 
-async function saveHltbSyncSettings() {
+async function saveHltbSyncSettings(silent = false) {
+  const isSilent = silent === true;
   const settings = {
     username: ($("#hltbUsername")?.value || "").trim(),
     conflict_mode: $("#hltbConflictMode")?.value || "fill_missing",
@@ -2372,7 +2411,7 @@ async function saveHltbSyncSettings() {
       body: JSON.stringify({ settings }),
     });
     renderHltbSyncStatus(res);
-    toast("HowLongToBeat ayarları kaydedildi ✓", "success");
+    if (!isSilent) toast("HowLongToBeat ayarları kaydedildi", "success");
   } catch (err) {
     toast(err.message, "error");
   }
@@ -2592,7 +2631,8 @@ async function loadMangadexSyncStatus() {
   }
 }
 
-async function saveMangadexSyncSettings() {
+async function saveMangadexSyncSettings(silent = false) {
+  const isSilent = silent === true;
   try {
     const payload = {
       conflict_mode: $("#mdConflictMode")?.value || "fill_missing",
@@ -2614,7 +2654,7 @@ async function saveMangadexSyncSettings() {
       body: JSON.stringify({ settings: payload }),
     });
     renderMangadexSyncStatus(res);
-    toast("MangaDex tercihleri kaydedildi", "success");
+    if (!isSilent) toast("MangaDex tercihleri kaydedildi", "success");
   } catch (err) {
     toast(err.message, "error");
   }
@@ -2941,11 +2981,11 @@ async function loadAnilistSyncStatus() {
   }
 }
 
-async function saveAnilistSyncSettings() {
+async function saveAnilistSyncSettings(silent = false) {
+  const isSilent = silent === true;
   try {
     const payload = {
       username: ($("#alUsername")?.value || "").trim(),
-      client_id: ($("#alClientId")?.value || "").trim(),
       conflict_mode: $("#alConflictMode")?.value || "fill_missing",
       include_anime: Boolean($("#alIncAnime")?.checked),
       include_manga: Boolean($("#alIncManga")?.checked),
@@ -2953,12 +2993,14 @@ async function saveAnilistSyncSettings() {
       auto_sync_on_start: Boolean($("#alAutoStart")?.checked),
       two_way_push: Boolean($("#alTwoWayPush")?.checked),
     };
+    const cid = ($("#alClientId")?.value || "").trim();
+    if (cid) payload.client_id = cid;
     const res = await api("/api/sync/anilist/settings", {
       method: "PUT",
       body: JSON.stringify({ settings: payload }),
     });
     renderAnilistSyncStatus(res);
-    toast("AniList tercihleri kaydedildi", "success");
+    if (!isSilent) toast("AniList tercihleri kaydedildi", "success");
   } catch (err) {
     toast(err.message, "error");
   }
