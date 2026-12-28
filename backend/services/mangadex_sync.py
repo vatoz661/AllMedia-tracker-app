@@ -811,10 +811,14 @@ def _merge_mangadex_items(
                 if md:
                     by_md_id[md] = d
                 ext = str(d.get("external_id") or "").strip().lower()
-                if ext.startswith("mal_manga:"):
-                    mid = ext.split(":", 1)[1].strip()
-                    if mid:
-                        by_mal_id[mid] = d
+                m_mal = re.match(r"^mal[:_]manga:(\d+)$", ext)
+                if m_mal:
+                    by_mal_id[m_mal.group(1)] = d
+                else:
+                    src_u = str(d.get("source_url") or "")
+                    m_url = re.search(r"myanimelist\.net/manga/(\d+)", src_u, re.IGNORECASE)
+                    if m_url:
+                        by_mal_id.setdefault(m_url.group(1), d)
                 tk = _norm_title_key(d.get("title", ""))
                 if tk:
                     by_title[tk] = d

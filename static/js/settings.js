@@ -1742,6 +1742,7 @@ export function bindSettingsEvents() {
 
   // AniList Sync bindings
   $("#btnAlPull")?.addEventListener("click", handleAnilistPull);
+  $("#btnAlPullConnected")?.addEventListener("click", handleAnilistPull);
   $("#btnSaveAlSettings")?.addEventListener("click", () => saveAnilistSyncSettings(false));
   $("#alTwoWayPush")?.addEventListener("change", async (ev) => {
     const chk = ev.currentTarget;
@@ -2880,12 +2881,68 @@ async function runMangadexAutoSyncIfEnabled() {
 
 let alAutoSyncDone = false;
 let alOauthPollTimer = null;
+let alPullInFlight = false;
+let alLastAutoPullTs = 0;
+let alLiveTwoWayActive = false;
+let alLiveListenersBound = false;
+let alPeriodicTimer = null;
 
 function stopAnilistOauthPolling() {
   if (alOauthPollTimer) {
     clearInterval(alOauthPollTimer);
     alOauthPollTimer = null;
   }
+}
+
+async function runAnilistBackgroundPull(reason = "auto", { force = false } = {}) {
+  if (alPullInFlight) return;
+  const now = Date.now();
+  if (!force && now - alLastAutoPullTs < 15000) return;
+  alPullInFlight = true;
+  alLastAutoPullTs = now;
+  try {
+    const st = await api("/api/sync/anilist/status");
+    const cfg = st?.settings || {};
+    const canPull = Boolean(cfg.connected || cfg.username);
+    const shouldPull = force || Boolean(cfg.auto_sync_on_start || (cfg.connected && cfg.two_way_push));
+    alLiveTwoWayActive = Boolean(cfg.connected && cfg.two_way_push);
+    if (!canPull || !shouldPull) return;
+    const res = await api("/api/sync/anilist/pull", {
+      method: "POST",
+      body: JSON.stringify({
+        username: cfg.username || "",
+        conflict_mode: cfg.conflict_mode || "fill_missing",
+      }),
+    });
+    renderAnilistSyncStatus(res);
+    if ((res.added || 0) + (res.updated || 0) > 0) {
+      toast(`AniList senkronize edildi: ${res.summary}`, "info");
+      await actions.loadEntries?.();
+    }
+  } catch {
+    // silent background sync failure
+  } finally {
+    alPullInFlight = false;
+  }
+}
+
+function ensureAnilistLiveSyncListeners() {
+  if (alLiveListenersBound) return;
+  alLiveListenersBound = true;
+  const triggerIfActive = () => {
+    if (!alLiveTwoWayActive) return;
+    if (document.visibilityState === "hidden") return;
+    runAnilistBackgroundPull("focus");
+  };
+  window.addEventListener("focus", triggerIfActive);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") triggerIfActive();
+  });
+  alPeriodicTimer = setInterval(() => {
+    if (alLiveTwoWayActive && document.visibilityState === "visible") {
+      runAnilistBackgroundPull("interval");
+    }
+  }, 120000);
 }
 
 function startAnilistOauthPolling() {
@@ -2904,6 +2961,7 @@ function startAnilistOauthPolling() {
         renderAnilistSyncStatus(st);
         showAnilistResult(`AniList hesabı otomatik bağlandı: ${st.settings.username || "AniList"}`, true);
         toast(`AniList bağlandı: ${st.settings.username || "AniList"}`, "success");
+        runAnilistBackgroundPull("connect", { force: true });
       }
     } catch {
       // ignore transient poll errors
@@ -2923,6 +2981,8 @@ function renderAnilistSyncStatus(res) {
   const cfg = res?.settings || {};
   const st = res?.stats || {};
   const connected = Boolean(cfg.connected);
+  alLiveTwoWayActive = Boolean(connected && cfg.two_way_push);
+  if (alLiveTwoWayActive) ensureAnilistLiveSyncListeners();
 
   if ($("#alModeTag")) {
     $("#alModeTag").textContent = connected ? `OAuth2 Bağlı (${cfg.username || "AniList"})` : (cfg.username ? `Public (${cfg.username})` : "Hazır");
@@ -3030,6 +3090,7 @@ async function handleAnilistConnect() {
     showAnilistResult(res.message || "AniList hesabı bağlandı", true);
     toast(res.message || "AniList hesabı bağlandı", "success");
     await loadAnilistSyncStatus();
+    runAnilistBackgroundPull("connect", { force: true });
   } catch (err) {
     showAnilistResult(err.message, false);
     toast(err.message, "error");
@@ -3067,11 +3128,14 @@ async function handleAnilistTest() {
 }
 
 async function handleAnilistPull() {
-  const btn = $("#btnAlPull");
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = "Çekiliyor...";
-  }
+  if (alPullInFlight) return;
+  alPullInFlight = true;
+  alLastAutoPullTs = Date.now();
+  const btns = [$("#btnAlPull"), $("#btnAlPullConnected")].filter(Boolean);
+  btns.forEach((b) => {
+    b.disabled = true;
+    b.textContent = "Çekiliyor...";
+  });
   try {
     const res = await api("/api/sync/anilist/pull", {
       method: "POST",
@@ -3091,10 +3155,11 @@ async function handleAnilistPull() {
     showAnilistResult(err.message, false);
     toast(err.message, "error");
   } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = `<i data-ic="sync">sync</i> AniList'ten Çek`;
-    }
+    alPullInFlight = false;
+    btns.forEach((b) => {
+      b.disabled = false;
+      b.innerHTML = `<i data-ic="sync">sync</i> AniList'ten Çek`;
+    });
   }
 }
 
@@ -3172,24 +3237,8 @@ async function handleAnilistJsonPaste() {
 async function runAnilistAutoSyncIfEnabled() {
   if (alAutoSyncDone) return;
   alAutoSyncDone = true;
-  try {
-    const st = await api("/api/sync/anilist/status");
-    if (st?.settings?.auto_sync_on_start && (st?.settings?.username || st?.settings?.connected)) {
-      const res = await api("/api/sync/anilist/pull", {
-        method: "POST",
-        body: JSON.stringify({
-          username: st.settings.username || "",
-          conflict_mode: st.settings.conflict_mode || "fill_missing",
-        }),
-      });
-      if ((res.added || 0) + (res.updated || 0) > 0) {
-        toast(`AniList otomatik senkron: ${res.summary}`, "info");
-        await actions.loadEntries?.();
-      }
-    }
-  } catch {
-    // silent auto-sync failure
-  }
+  ensureAnilistLiveSyncListeners();
+  await runAnilistBackgroundPull("startup", { force: false });
 }
 
 export { loadAppPreferences, loadDeviceSyncStatus, loadHltbSyncStatus, runHltbAutoSyncIfEnabled, loadMangadexSyncStatus, runMangadexAutoSyncIfEnabled, loadAnilistSyncStatus, runAnilistAutoSyncIfEnabled, checkForUpdatesUi, openUpdateModal, closeUpdateModal, loadEpisodeSettings, loadMalSyncStatus, runMalAutoSyncIfEnabled, loadCoverSettingsAndAudit, loadBrowserSettings, loadCloudBackupSettings, runAutoCloudBackupIfEnabled, loadSystemLogs, updateMissingReleaseDatesUi, seedSampleData, launchDesktopWidget };

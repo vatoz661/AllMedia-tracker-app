@@ -154,6 +154,46 @@ mutation (
 }
 """
 
+_MEDIA_BY_MAL_ID_QUERY = """
+query ($idMal: Int, $type: MediaType) {
+  Media(idMal: $idMal, type: $type) {
+    id
+    idMal
+    siteUrl
+  }
+}
+"""
+
+_MEDIA_BY_MAL_IDS_BATCH_QUERY = """
+query ($malIds: [Int], $type: MediaType) {
+  Page(page: 1, perPage: 50) {
+    media(idMal_in: $malIds, type: $type) {
+      id
+      idMal
+      siteUrl
+    }
+  }
+}
+"""
+
+_MEDIA_SEARCH_QUERY = """
+query ($search: String, $type: MediaType) {
+  Page(page: 1, perPage: 5) {
+    media(search: $search, type: $type) {
+      id
+      idMal
+      title {
+        romaji
+        english
+        native
+      }
+      synonyms
+      siteUrl
+    }
+  }
+}
+"""
+
 
 def _user_agent() -> str:
     return f"MedyaGunlugu/{config.APP_VERSION} (https://github.com/vatoz661/AllMedia-tracker-app)"
@@ -370,6 +410,26 @@ def _extract_anilist_id_from_row(row_dict: dict[str, Any]) -> int:
     return 0
 
 
+def _extract_mal_id_from_row(row_dict: dict[str, Any]) -> int:
+    ext = str(row_dict.get("external_id") or "").strip().lower()
+    m_ext = re.match(r"^mal[:_](?:anime|manga):(\d+)$", ext)
+    if m_ext:
+        return int(m_ext.group(1))
+    rv = row_dict.get("review")
+    if isinstance(rv, dict):
+        mid = rv.get("mal_id")
+        try:
+            if mid and int(mid) > 0:
+                return int(mid)
+        except (TypeError, ValueError):
+            pass
+    src = str(row_dict.get("source_url") or "")
+    m_url = re.search(r"myanimelist\.net/(?:anime|manga)/(\d+)", src, re.IGNORECASE)
+    if m_url:
+        return int(m_url.group(1))
+    return 0
+
+
 def get_anilist_sync_status() -> dict[str, Any]:
     cfg = load_anilist_settings()
     with db.DB_LOCK:
@@ -531,6 +591,8 @@ def connect_with_token(
         "username": uname or cur.get("username", ""),
         "score_format": sfmt,
     }
+    if not str(cur.get("access_token") or "").strip():
+        patch["two_way_push"] = True
     if cid:
         patch["client_id"] = cid
     if csec:
@@ -755,14 +817,9 @@ def _merge_anilist_items(
                 aid = _extract_anilist_id_from_row(d)
                 if aid > 0:
                     by_al[(cat, aid)] = d
-                ext = str(d.get("external_id") or "").strip().lower()
-                if ext.startswith("mal_anime:"):
-                    by_mal[("anime", ext.split(":", 1)[1].strip())] = d
-                elif ext.startswith("mal_manga:"):
-                    by_mal[("manga", ext.split(":", 1)[1].strip())] = d
-                rv = d.get("review") if isinstance(d.get("review"), dict) else {}
-                if rv.get("mal_id"):
-                    by_mal.setdefault((cat, str(rv["mal_id"]).strip()), d)
+                mid = _extract_mal_id_from_row(d)
+                if mid > 0:
+                    by_mal[(cat, str(mid))] = d
                 tk = _norm_title_key(d.get("title", ""))
                 if tk:
                     by_title[(cat, tk)] = d
@@ -1056,18 +1113,153 @@ def sync_import_json(raw_json: Any, *, conflict_mode: str | None = None) -> dict
 
 # -------------------- Two-Way Push (SaveMediaListEntry) --------------------
 
-def push_entry_to_anilist(entry: dict[str, Any]) -> dict[str, Any]:
+def _persist_linked_anilist_id(entry_id: int, category: str, al_id: int, *, mal_id: int = 0, site_url: str = "") -> None:
+    if entry_id <= 0 or al_id <= 0:
+        return
+    with db.DB_LOCK:
+        conn = db.get_db()
+        try:
+            row = conn.execute(
+                "SELECT external_id, source_url, review_json FROM entries WHERE id = ?",
+                (entry_id,),
+            ).fetchone()
+            if not row:
+                return
+            try:
+                cur_rv = json.loads(row["review_json"] or "{}")
+                if not isinstance(cur_rv, dict):
+                    cur_rv = {}
+            except Exception:
+                cur_rv = {}
+            upd: dict[str, Any] = {}
+            if cur_rv.get("anilist_id") != al_id:
+                cur_rv["anilist_id"] = al_id
+                if mal_id > 0 and not cur_rv.get("mal_id"):
+                    cur_rv["mal_id"] = str(mal_id)
+                upd["review_json"] = json.dumps(cur_rv, ensure_ascii=False)
+            if not str(row["external_id"] or "").strip():
+                upd["external_id"] = f"anilist_{category}:{al_id}"
+            if not str(row["source_url"] or "").strip() and site_url:
+                upd["source_url"] = site_url[:400]
+            if upd:
+                cols = ", ".join(f"{k} = ?" for k in upd.keys())
+                conn.execute(f"UPDATE entries SET {cols} WHERE id = ?", list(upd.values()) + [entry_id])
+                conn.commit()
+        finally:
+            conn.close()
+
+
+def _resolve_and_link_anilist_id(entry: dict[str, Any], *, access_token: str = "") -> int:
+    al_id = _extract_anilist_id_from_row(entry)
+    if al_id > 0:
+        return al_id
+
+    cat = str(entry.get("category") or "").strip().lower()
+    if cat not in ("anime", "manga"):
+        return 0
+    gql_type = "MANGA" if cat == "manga" else "ANIME"
+    entry_id = int(entry.get("id") or 0)
+
+    # 1) Exact match via MAL ID (mal:anime:123 / mal:manga:2 / review.mal_id / source_url)
+    mal_id = _extract_mal_id_from_row(entry)
+    if mal_id > 0:
+        try:
+            data = _graphql_request(
+                _MEDIA_BY_MAL_ID_QUERY,
+                {"idMal": mal_id, "type": gql_type},
+                access_token=access_token,
+                timeout=12,
+                max_retries=1,
+            )
+            media = data.get("Media") if isinstance(data, dict) else None
+            if isinstance(media, dict) and media.get("id"):
+                resolved_id = int(media["id"])
+                site_url = str(media.get("siteUrl") or f"https://anilist.co/{cat}/{resolved_id}")
+                _persist_linked_anilist_id(entry_id, cat, resolved_id, mal_id=mal_id, site_url=site_url)
+                return resolved_id
+        except Exception:
+            pass
+
+    # 2) Fallback: high-confidence title search on AniList
+    title = str(entry.get("title") or "").strip()
+    target_key = _norm_title_key(title)
+    if not target_key:
+        return 0
+    try:
+        data = _graphql_request(
+            _MEDIA_SEARCH_QUERY,
+            {"search": title[:140], "type": gql_type},
+            access_token=access_token,
+            timeout=12,
+            max_retries=1,
+        )
+        page = data.get("Page") if isinstance(data, dict) else None
+        candidates = page.get("media") if isinstance(page, dict) and isinstance(page.get("media"), list) else []
+    except Exception:
+        candidates = []
+
+    best_media: dict[str, Any] | None = None
+    best_score = 0.0
+    target_tokens = {w for w in re.findall(r"[a-z0-9]+", title.lower()) if len(w) >= 2}
+
+    for cand in candidates:
+        if not isinstance(cand, dict) or not cand.get("id"):
+            continue
+        t_obj = cand.get("title") if isinstance(cand.get("title"), dict) else {}
+        all_names = [
+            str(t_obj.get("english") or "").strip(),
+            str(t_obj.get("romaji") or "").strip(),
+            str(t_obj.get("native") or "").strip(),
+            *(str(s or "").strip() for s in (cand.get("synonyms") or [])),
+        ]
+        for nm in all_names:
+            if not nm:
+                continue
+            nk = _norm_title_key(nm)
+            if not nk:
+                continue
+            if nk == target_key:
+                best_media = cand
+                best_score = 1.0
+                break
+            if len(target_key) >= 4 and (target_key in nk or nk in target_key):
+                sc = min(len(target_key), len(nk)) / max(len(target_key), len(nk))
+                if sc >= 0.72 and sc > best_score:
+                    best_media = cand
+                    best_score = sc
+            elif target_tokens:
+                cand_tokens = {w for w in re.findall(r"[a-z0-9]+", nm.lower()) if len(w) >= 2}
+                if cand_tokens:
+                    overlap = len(target_tokens & cand_tokens) / max(len(target_tokens), len(cand_tokens))
+                    if overlap >= 0.75 and overlap > best_score:
+                        best_media = cand
+                        best_score = overlap
+        if best_score >= 1.0:
+            break
+
+    if best_media and best_media.get("id"):
+        resolved_id = int(best_media["id"])
+        resolved_mal = int(best_media["idMal"]) if str(best_media.get("idMal") or "").isdigit() else mal_id
+        site_url = str(best_media.get("siteUrl") or f"https://anilist.co/{cat}/{resolved_id}")
+        _persist_linked_anilist_id(entry_id, cat, resolved_id, mal_id=resolved_mal, site_url=site_url)
+        return resolved_id
+    return 0
+
+
+def push_entry_to_anilist(entry: dict[str, Any], *, allow_resolve: bool = True) -> dict[str, Any]:
     if not isinstance(entry, dict) or str(entry.get("category") or "").lower() not in ("anime", "manga"):
         return {"ok": False, "skipped": True, "reason": "Yalnızca Anime ve Manga kayıtları AniList'e gönderilir."}
-
-    al_id = _extract_anilist_id_from_row(entry)
-    if al_id <= 0:
-        return {"ok": False, "skipped": True, "reason": "Bu kayıt AniList ID ile bağlı değil."}
 
     cfg = load_anilist_settings()
     token = str(cfg.get("access_token") or "").strip()
     if not token:
         raise ValueError("AniList'e gönderim için OAuth2 token ile bağlanmalısın.")
+
+    al_id = _extract_anilist_id_from_row(entry)
+    if al_id <= 0 and allow_resolve:
+        al_id = _resolve_and_link_anilist_id(entry, access_token=token)
+    if al_id <= 0:
+        return {"ok": False, "skipped": True, "reason": "AniList üzerinde eşleşen başlık/ID bulunamadı."}
 
     al_status = LOCAL_TO_AL_STATUS.get(str(entry.get("status") or "planned").lower(), "PLANNING")
     try:
@@ -1111,14 +1303,22 @@ def maybe_auto_push_entry_async(entry: dict[str, Any]) -> None:
     cfg = load_anilist_settings()
     if not cfg.get("two_way_push") or not cfg.get("access_token"):
         return
-    if _extract_anilist_id_from_row(entry) <= 0:
-        return
 
     entry_copy = dict(entry)
 
     def _worker() -> None:
         try:
-            push_entry_to_anilist(entry_copy)
+            res = push_entry_to_anilist(entry_copy, allow_resolve=True)
+            if res.get("ok"):
+                app_logger.info(
+                    "anilist_sync",
+                    f"AniList'e otomatik gönderildi: {entry_copy.get('title', '')} (#{res.get('anilist_id')}, {res.get('status')}, bölüm={res.get('progress')})",
+                )
+            elif res.get("skipped"):
+                app_logger.info(
+                    "anilist_sync",
+                    f"AniList otomatik gönderim atlandı ({entry_copy.get('title', '')}): {res.get('reason', '')}",
+                )
         except Exception as exc:
             app_logger.warning("anilist_sync", f"Otomatik AniList gönderimi başarısız ({entry_copy.get('title', '')}): {exc}")
 
@@ -1127,7 +1327,8 @@ def maybe_auto_push_entry_async(entry: dict[str, Any]) -> None:
 
 def push_all_to_anilist() -> dict[str, Any]:
     cfg = load_anilist_settings()
-    if not cfg.get("access_token"):
+    token = str(cfg.get("access_token") or "").strip()
+    if not token:
         raise ValueError("AniList'e toplu gönderim için önce OAuth2 token ile bağlanmalısın.")
 
     with db.DB_LOCK:
@@ -1137,16 +1338,67 @@ def push_all_to_anilist() -> dict[str, Any]:
         finally:
             conn.close()
 
+    entries = [db.row_to_dict(r) for r in rows]
+
+    # Batch-resolve unlinked entries that have a MAL ID (50 per GraphQL query -> ultra fast!)
+    by_cat_mal: dict[str, list[tuple[dict[str, Any], int]]] = {"anime": [], "manga": []}
+    for d in entries:
+        if _extract_anilist_id_from_row(d) > 0:
+            continue
+        mid = _extract_mal_id_from_row(d)
+        cat = str(d.get("category") or "").lower()
+        if mid > 0 and cat in by_cat_mal:
+            by_cat_mal[cat].append((d, mid))
+
+    for cat, pairs in by_cat_mal.items():
+        if not pairs:
+            continue
+        gql_type = "MANGA" if cat == "manga" else "ANIME"
+        unique_mids = list(dict.fromkeys(mid for _, mid in pairs))
+        mal_to_al: dict[int, tuple[int, str]] = {}
+        for i in range(0, len(unique_mids), 50):
+            chunk = unique_mids[i : i + 50]
+            try:
+                data = _graphql_request(
+                    _MEDIA_BY_MAL_IDS_BATCH_QUERY,
+                    {"malIds": chunk, "type": gql_type},
+                    access_token=token,
+                    timeout=15,
+                    max_retries=1,
+                )
+                page = data.get("Page") if isinstance(data, dict) else None
+                for m in (page.get("media") if isinstance(page, dict) else []) or []:
+                    if isinstance(m, dict) and m.get("id") and m.get("idMal"):
+                        mal_to_al[int(m["idMal"])] = (
+                            int(m["id"]),
+                            str(m.get("siteUrl") or f"https://anilist.co/{cat}/{int(m['id'])}"),
+                        )
+            except Exception:
+                pass
+        for d, mid in pairs:
+            hit = mal_to_al.get(mid)
+            if hit:
+                al_id, site_url = hit
+                _persist_linked_anilist_id(int(d.get("id") or 0), cat, al_id, mal_id=mid, site_url=site_url)
+                rv = dict(d.get("review") or {}) if isinstance(d.get("review"), dict) else {}
+                rv["anilist_id"] = al_id
+                d["review"] = rv
+
     pushed = 0
     skipped = 0
     failed = 0
-    for r in rows:
-        d = db.row_to_dict(r)
-        if _extract_anilist_id_from_row(d) <= 0:
+    title_resolved_budget = 15
+    for d in entries:
+        al_id = _extract_anilist_id_from_row(d)
+        allow_res = False
+        if al_id <= 0 and _extract_mal_id_from_row(d) <= 0 and title_resolved_budget > 0:
+            title_resolved_budget -= 1
+            allow_res = True
+        if al_id <= 0 and not allow_res:
             skipped += 1
             continue
         try:
-            res = push_entry_to_anilist(d)
+            res = push_entry_to_anilist(d, allow_resolve=allow_res)
             if res.get("ok"):
                 pushed += 1
             else:

@@ -4695,6 +4695,45 @@ def on_load(ctx):
                     })
                     return
 
+                if "Media(idMal:" in q:
+                    if v.get("idMal") == 99111 and v.get("type") == "ANIME":
+                        self._send_json({
+                            "data": {
+                                "Media": {
+                                    "id": 199111,
+                                    "idMal": 99111,
+                                    "siteUrl": "https://anilist.co/anime/199111",
+                                }
+                            }
+                        })
+                        return
+                    self._send_json({"errors": [{"message": "Not Found."}]}, 404)
+                    return
+
+                if "idMal_in:" in q:
+                    self._send_json({"data": {"Page": {"media": []}}})
+                    return
+
+                if "Page(page: 1, perPage: 5)" in q:
+                    search_txt = str(v.get("search") or "").lower()
+                    if "vagabond" in search_txt and v.get("type") == "MANGA":
+                        self._send_json({
+                            "data": {
+                                "Page": {
+                                    "media": [{
+                                        "id": 30656,
+                                        "idMal": 656,
+                                        "title": {"english": "Vagabond", "romaji": "Vagabond", "native": ""},
+                                        "synonyms": ["Vagabond AutoPush"],
+                                        "siteUrl": "https://anilist.co/manga/30656",
+                                    }]
+                                }
+                            }
+                        })
+                        return
+                    self._send_json({"data": {"Page": {"media": []}}})
+                    return
+
                 if "MediaListCollection" in q:
                     mtype = v.get("type")
                     if mtype == "ANIME":
@@ -4850,6 +4889,48 @@ def on_load(ctx):
             self.assertTrue(json.loads(raw_tw)["settings"]["two_way_push"])
             _, _, raw_st_after = self.req("GET", "/api/sync/anilist/status")
             self.assertTrue(json.loads(raw_st_after)["settings"]["two_way_push"])
+
+            # 3c. Adding NEW anime (with mal:anime:<id>) and NEW manual manga (title-only) auto-links & pushes to AniList!
+            st_n1, _, raw_n1 = self.req("POST", "/api/entries", {
+                "title": "Dandadan AutoPush",
+                "category": "anime",
+                "status": "in_progress",
+                "progress_current": 5,
+                "rating": 8.5,
+                "external_id": "mal:anime:99111",
+            })
+            self.assertEqual(st_n1, 201)
+            n1_id = json.loads(raw_n1)["entry"]["id"]
+
+            st_n2, _, raw_n2 = self.req("POST", "/api/entries", {
+                "title": "Vagabond AutoPush",
+                "category": "manga",
+                "status": "planned",
+                "progress_current": 0,
+            })
+            self.assertEqual(st_n2, 201)
+            n2_id = json.loads(raw_n2)["entry"]["id"]
+
+            # Wait up to 3s for background auto-push threads to resolve & push both entries
+            import time as _t
+            deadline = _t.time() + 3.0
+            while _t.time() < deadline:
+                pushed_ids = {m["mediaId"] for m in mock_state["mutations"]}
+                if 199111 in pushed_ids and 30656 in pushed_ids:
+                    break
+                _t.sleep(0.05)
+            muts_by_id = {m["mediaId"]: m for m in mock_state["mutations"]}
+            self.assertIn(199111, muts_by_id)
+            self.assertEqual(muts_by_id[199111]["progress"], 5)
+            self.assertEqual(muts_by_id[199111]["scoreRaw"], 85)
+            self.assertIn(30656, muts_by_id)
+            self.assertEqual(muts_by_id[30656]["status"], "PLANNING")
+            # Persisted anilist_id back into SQLite entries
+            _, _, n1_check = self.req("GET", f"/api/entries/{n1_id}")
+            self.assertEqual(json.loads(n1_check)["entry"]["review"]["anilist_id"], 199111)
+            _, _, n2_check = self.req("GET", f"/api/entries/{n2_id}")
+            self.assertEqual(json.loads(n2_check)["entry"]["review"]["anilist_id"], 30656)
+
             st_tw0, _, raw_tw0 = self.req("PUT", "/api/sync/anilist/settings", {"settings": {"two_way_push": False}})
             self.assertEqual(st_tw0, 200)
             self.assertFalse(json.loads(raw_tw0)["settings"]["two_way_push"])
@@ -4857,6 +4938,7 @@ def on_load(ctx):
             self.assertIn('$("#alTwoWayPush")?.addEventListener("change"', settings_js_src)
             self.assertIn('$("#mdTwoWayPush")?.addEventListener("change"', settings_js_src)
             self.assertIn('$("#hltbAutoStart")?.addEventListener("change"', settings_js_src)
+            self.assertIn("runAnilistBackgroundPull", settings_js_src)
 
             # 4. Offline JSON import
             st_j, _, raw_j = self.req(
@@ -4891,7 +4973,7 @@ def on_load(ctx):
 
             # 7. Rendered template includes AniList Sync Hub tab & controls
             rendered = template_engine.render_page("index.html")
-            for dom_id in ("settings-pane-anilist", "btnAlPull", "btnAlOpenAuth", "btnAlCopyRedirect", "btnAlConnect", "btnAlPushAll", "btnAlImportJson"):
+            for dom_id in ("settings-pane-anilist", "btnAlPull", "btnAlPullConnected", "btnAlOpenAuth", "btnAlCopyRedirect", "btnAlConnect", "btnAlPushAll", "btnAlImportJson"):
                 self.assertIn(f'id="{dom_id}"', rendered)
         finally:
             anilist_sync.ANILIST_GRAPHQL_URL = orig_url
@@ -4900,7 +4982,7 @@ def on_load(ctx):
             self.req("POST", "/api/sync/anilist/disconnect", {"clear_client_id": True})
             _, _, cleanup_raw = self.req("GET", "/api/entries")
             for item in json.loads(cleanup_raw).get("entries", []):
-                if item.get("title") in ("Frieren (MAL Seed)", "Monster AL", "Steins;Gate AL Offline"):
+                if item.get("title") in ("Frieren (MAL Seed)", "Monster AL", "Steins;Gate AL Offline", "Dandadan AutoPush", "Vagabond AutoPush"):
                     self.req("DELETE", f"/api/entries/{item['id']}")
 
 
